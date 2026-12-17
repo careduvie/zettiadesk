@@ -403,6 +403,7 @@ jobs:
           ZETTIA_RS_PUB_KEY: ${{ secrets.ZETTIA_RS_PUB_KEY }}
         run: |
           sed -i 's/\["cdylib", "staticlib", "rlib"\]/\["cdylib"\]/g' Cargo.toml
+          sed -i 's/dpkg-deb -b/dpkg-deb -Zxz -b/g' build.py
           pushd flutter && flutter pub get --enforce-lockfile && popd
           python3 ./build.py --flutter --hwcodec
           mkdir -p ../dist
@@ -420,6 +421,7 @@ jobs:
           pushd appimage
           chmod +x ./build-apprun.sh
           ./build-apprun.sh x86_64
+          sed -i 's|tar -xvf ./data.tar.xz|tar -xf ./data.tar.*|g' ./AppImageBuilder-x86_64.yml
           sudo appimage-builder --skip-tests --recipe ./AppImageBuilder-x86_64.yml
           APPIMAGE_FILE="$(ls -1 *.AppImage | head -n 1)"
           sudo chown "$USER:$USER" "$APPIMAGE_FILE"
