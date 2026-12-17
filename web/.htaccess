@@ -1,7 +1,6 @@
 Options -Indexes
 ErrorDocument 404 /404.html
 
-AddType application/octet-stream .AppImage
 AddType application/vnd.debian.binary-package .deb
 
 <IfModule mod_headers.c>
@@ -10,7 +9,7 @@ AddType application/vnd.debian.binary-package .deb
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
-<FilesMatch "\.(exe|deb|AppImage|gz)$">
+<FilesMatch "\.(exe|deb|gz)$">
     Header set Content-Disposition "attachment"
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"

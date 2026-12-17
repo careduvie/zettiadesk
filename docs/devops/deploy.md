@@ -15,12 +15,13 @@ Configure o redirecionamento `1:1` para o `<IP_LAN_SERVIDOR>`:
 | :---: | :---: | :---: | :---: | :---: |
 | 1 | TCP | `21115` | `<IP_LAN_SERVIDOR>` | `21115` |
 | 2 | TCP | `21116` | `<IP_LAN_SERVIDOR>` | `21116` |
-| 3 | UDP | `21116` | `<IP_LAN_SERVIDOR>` | `21116` |
+| `3` | UDP | `21116` | `<IP_LAN_SERVIDOR>` | `21116` |
+| `4` | TCP | `21117` | `<IP_LAN_SERVIDOR>` | `21117` |
 
-> Mantenha reserva DHCP por MAC Address para evitar alteração do IP interno do servidor.
+> Mantenha reserva DHCP por MAC Address para evitar alteração do IP interno do servidor. A porta `21117/TCP` habilita o fallback criptografado E2E (`hbbr`) apenas quando ambos os clientes estão em NAT Simétrico/CGNAT.
 
-## 2. Firewall UFW e Container Podman no Servidor Linux
-Execute o deploy do container `hbbs` em Podman rootless (`--network=host`, `--restart=always`):
+## 2. Firewall UFW e Containers Podman no Servidor Linux
+Execute o deploy dos containers `hbbs` e `hbbr` em Podman rootless (`--network=host`, `--restart=always`):
 
 ```bash
 bash infra/podman/deploy-hbbs.sh
@@ -32,6 +33,7 @@ sudo bash infra/podman/liberar-ufw.sh
   ```bash
   podman ps
   podman logs --tail 50 zettiadesk-hbbs
+  podman logs --tail 50 zettiadesk-hbbr
   ```
 - **Visualizar chave pública (para configurar no GitHub Secret `ZETTIA_RS_PUB_KEY`):**
   ```bash

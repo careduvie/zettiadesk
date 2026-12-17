@@ -17,16 +17,17 @@ ZettiaDesk — Aviso de Direitos Autorais, Modificações e Marca (GNU AGPL-3.0)
    - libs/hbb_common/src/config.rs: suporte a injeção em tempo de compilação
      (option_env!) para servidor de sinalização e chave pública, além do nome
      de aplicação ZettiaDesk;
-   - src/client.rs: remoção de fallback automático de relay para operação P2P
-     estrita com mensagem amigável em Português do Brasil;
+   - src/client.rs: preservação da prioridade P2P com suporte opcional a bloqueio
+     estrito via --strict-no-relay (fallback E2E padrão via hbbr sob CGNAT);
    - flutter/lib/common.dart: aplicação da paleta de cores Zettia (#10B981);
    - flutter/lib/desktop/pages/desktop_tab_page.dart, desktop_home_page.dart e
      connection_page.dart: simplificação da interface desktop para exibição
      direta de ID, senha e campo de conexão ao parceiro, além da inclusão do
      botão e diálogo "Sobre o ZettiaDesk" com atribuição GNU AGPL-3.0 (Seção 5d);
-   - flutter/windows/runner/Runner.rc, main.cpp, libs/portable/Cargo.toml e
-     ativos de ícones: atualização de ícones e metadados de exibição para
-     ZettiaDesk, preservando os avisos de copyright originais.
+   - flutter/windows/, libs/portable/, flutter/linux/, libs/scrap/, build.py e
+     res/: empacotamento completo sob identidade ZettiaDesk (zettiadesk.exe e
+     zettiadesk.deb), splash portátil, ícones PNG/ICO/SVG, arquivos .desktop e
+     unidade systemd próprios, preservando os avisos de copyright originais.
 
 3. AVISO DE MARCA REGISTRADA (TRADEMARK NOTICE)
    "RustDesk" é marca de Purslane Tech Pte. Ltd.

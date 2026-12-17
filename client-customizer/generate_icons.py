@@ -139,8 +139,86 @@ def build_ico_from_png_frames(frames: list[tuple[int, bytes]]) -> bytes:
     return header + b"".join(entries) + b"".join(payloads)
 
 
-def generate_icons(source_image: Path, output_ico: Path, output_svg: Path) -> None:
-    """Gera o arquivo app_icon.ico multi-resolução e o icon.svg vetorial."""
+def _render_portable_label_with_pillow(output_path: Path) -> None:
+    """Renderiza imagem 96x32 com texto 'ZettiaDesk' em #34D399 sobre #0F172A usando Pillow."""
+    from PIL import Image, ImageDraw, ImageFont  # type: ignore
+
+    img = Image.new("RGBA", (96, 32), (15, 23, 42, 255))
+    draw = ImageDraw.Draw(img)
+    font = None
+    for candidate in ("arialbd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "arial.ttf"):
+        try:
+            font = ImageFont.truetype(candidate, 13)
+            break
+        except OSError:
+            continue
+    if font is None:
+        font = ImageFont.load_default()
+    bbox = draw.textbbox((0, 0), "ZettiaDesk", font=font)
+    text_w = bbox[2] - bbox[0]
+    text_h = bbox[3] - bbox[1]
+    x = max(0, (96 - text_w) // 2 - bbox[0])
+    y = max(0, (32 - text_h) // 2 - bbox[1])
+    draw.text((x, y), "ZettiaDesk", fill=(52, 211, 153, 255), font=font)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(output_path, format="PNG")
+
+
+def _render_portable_label_with_dotnet(output_path: Path) -> None:
+    """Fallback nativo para Windows renderizando portable_label.png via System.Drawing."""
+    if os.name != "nt":
+        raise RuntimeError(
+            "Pillow nao encontrado e fallback System.Drawing disponivel apenas no Windows."
+        )
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    escaped_out = str(output_path).replace("'", "''")
+    ps_script = f"""
+Add-Type -AssemblyName System.Drawing
+$bmp = New-Object System.Drawing.Bitmap(96, 32, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+try {{
+  $g.Clear([System.Drawing.Color]::FromArgb(255, 15, 23, 42))
+  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+  $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+  $font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Point)
+  $brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 52, 211, 153))
+  $sf = New-Object System.Drawing.StringFormat
+  $sf.Alignment = [System.Drawing.StringAlignment]::Center
+  $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
+  $rect = New-Object System.Drawing.RectangleF(0, 0, 96, 32)
+  $g.DrawString('ZettiaDesk', $font, $brush, $rect, $sf)
+  $sf.Dispose()
+  $brush.Dispose()
+  $font.Dispose()
+}} finally {{
+  $g.Dispose()
+}}
+$bmp.Save('{escaped_out}', [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+"""
+    proc = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps_script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Falha ao renderizar portable_label.png via System.Drawing: {proc.stderr.strip()}"
+        )
+
+
+def generate_portable_label(output_label: Path) -> None:
+    """Gera o PNG 96x32 exibido no splash de carregamento do executável portátil."""
+    try:
+        _render_portable_label_with_pillow(output_label)
+    except ImportError:
+        _render_portable_label_with_dotnet(output_label)
+
+
+def generate_icons(source_image: Path, output_ico: Path, output_svg: Path, output_label: Path | None = None) -> None:
+    """Gera o arquivo app_icon.ico multi-resolução, o icon.svg vetorial e o label portátil."""
     if not source_image.is_file():
         raise FileNotFoundError(f"Imagem de origem não encontrada: {source_image}")
 
@@ -155,6 +233,9 @@ def generate_icons(source_image: Path, output_ico: Path, output_svg: Path) -> No
 
     output_svg.parent.mkdir(parents=True, exist_ok=True)
     output_svg.write_text(ZETTIA_ICON_SVG, encoding="utf-8")
+
+    if output_label is not None:
+        generate_portable_label(output_label)
 
 
 def main() -> None:
@@ -178,9 +259,15 @@ def main() -> None:
         default=default_dir / "icon.svg",
         help="Caminho de saída do arquivo .svg",
     )
+    parser.add_argument(
+        "--output-label",
+        type=Path,
+        default=default_dir / "portable_label.png",
+        help="Caminho de saída do label PNG (96x32) do splash portátil",
+    )
     args = parser.parse_args()
-    generate_icons(args.source, args.output_ico, args.output_svg)
-    print(f"Ícones gerados com sucesso: {args.output_ico} e {args.output_svg}")
+    generate_icons(args.source, args.output_ico, args.output_svg, args.output_label)
+    print(f"Ícones gerados com sucesso: {args.output_ico}, {args.output_svg} e {args.output_label}")
 
 
 if __name__ == "__main__":

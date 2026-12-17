@@ -8,7 +8,7 @@ O **ZettiaDesk** nasceu sobre a base de código aberto do [RustDesk](https://git
 
 ## Princípios Arquiteturais
 
-1. **Ponte P2P Pura (`hbbs` apenas):** O servidor de sinalização executa somente descoberta inicial e *NAT Hole Punching*. Todo o fluxo de vídeo, áudio, teclado e mouse trafega diretamente entre os computadores envolvidos, sem relay intermediário no MVP.
+1. **P2P Prioritário com Fallback `hbbr` E2E (`21117/TCP`):** O servidor `hbbs` executa descoberta e *NAT Hole Punching* para que o tráfego de vídeo, áudio, teclado e mouse flua diretamente entre os micros sempre que o NAT permitir; quando ambos os pares estão em NAT Simétrico/CGNAT incompatível, o `hbbr` atua como túnel criptografado E2E de contingência.
 2. **Criptografia Ponta a Ponta (E2E) Inegociável:** Toda sessão mantém criptografia ponta a ponta (`Curve25519` / `NaCl`) e verificação Ed25519 do servidor de sinalização (veja [`SECURITY.md`](SECURITY.md)).
 3. **Configuração Zero para o Usuário Final:** Endereço do servidor de sinalização e chave pública são embutidos apenas em tempo de compilação via `option_env!()` (`ZETTIA_RENDEZVOUS_SERVER` e `ZETTIA_RS_PUB_KEY`), sem hardcode de infraestrutura ou segredos neste repositório.
 4. **Interface Simplificada:** A UI desktop exibe exclusivamente o essencial para suporte ágil: **Seu ID**, **Senha**, **Conectar a um parceiro** e status da conexão.
@@ -36,12 +36,12 @@ zettiadesk/
 
 ## Como Compilar Sua Própria Instância
 
-### 1. Subir o Servidor de Sinalização (`hbbs`) em Podman Rootless
+### 1. Subir Sinalização (`hbbs`) e Fallback E2E (`hbbr`) em Podman Rootless
 ```bash
 bash infra/podman/deploy-hbbs.sh
 sudo bash infra/podman/liberar-ufw.sh
 ```
-Anote a chave pública exibida (`id_ed25519.pub`) e libere no roteador as portas `21115/TCP`, `21116/TCP` e `21116/UDP`.
+Anote a chave pública exibida (`id_ed25519.pub`) e libere no roteador as portas `21115/TCP`, `21116/TCP`, `21116/UDP` e `21117/TCP`.
 
 ### 2. Validar o Customizador Localmente
 ```bash
@@ -53,7 +53,7 @@ python -m unittest discover -s client-customizer/tests -v
 2. Em **Settings → Secrets and variables → Actions**, cadastre:
    - `ZETTIA_RENDEZVOUS_SERVER`: domínio ou IP do seu servidor `hbbs`.
    - `ZETTIA_RS_PUB_KEY`: conteúdo da sua `id_ed25519.pub`.
-3. Execute o workflow **Build ZettiaDesk MVP (Windows Portátil & Linux)** na aba **Actions**. Ele produzirá `ZettiaDesk-Portable-x64.exe`, `ZettiaDesk-x86_64.deb` e `ZettiaDesk-Source-AGPLv3.tar.gz`.
+3. Execute o workflow **Build ZettiaDesk MVP (Windows Portátil & Linux)** na aba **Actions**. Ele produzirá `zettiadesk.exe`, `zettiadesk.deb` e `ZettiaDesk-Source-AGPLv3.tar.gz`.
 
 ---
 

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sobe ou recria apenas o container zettiadesk-hbbs em Podman rootless
+# Sobe ou recria os containers zettiadesk-hbbs e zettiadesk-hbbr em Podman rootless
 # Mantem 100% dos demais containers existentes no host intactos.
 
 DATA_DIR="${HOME}/zettiadesk-hbbs/data"
 mkdir -p "${DATA_DIR}"
 chmod 700 "${HOME}/zettiadesk-hbbs" "${DATA_DIR}"
 
-podman rm -f zettiadesk-hbbs 2>/dev/null || true
+podman rm -f zettiadesk-hbbs zettiadesk-hbbr 2>/dev/null || true
 
 podman run -d \
   --name zettiadesk-hbbs \
   --restart=always \
   --network=host \
-  -v "${DATA_DIR}:/root:Z" \
+  -v "${DATA_DIR}:/root:z" \
   docker.io/rustdesk/rustdesk-server:1.1.16 \
   hbbs -k _
 
@@ -31,7 +31,15 @@ if [ ! -s "${DATA_DIR}/id_ed25519.pub" ]; then
   exit 1
 fi
 
+podman run -d \
+  --name zettiadesk-hbbr \
+  --restart=always \
+  --network=host \
+  -v "${DATA_DIR}:/root:z" \
+  docker.io/rustdesk/rustdesk-server:1.1.16 \
+  hbbr -k _
+
 chmod 600 "${DATA_DIR}/id_ed25519"
-echo "Container zettiadesk-hbbs ativo. Chave publica:"
+echo "Containers zettiadesk-hbbs e zettiadesk-hbbr ativos. Chave publica:"
 cat "${DATA_DIR}/id_ed25519.pub"
 echo ""

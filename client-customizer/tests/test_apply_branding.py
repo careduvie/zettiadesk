@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import sys
 import tempfile
 import unittest
@@ -105,6 +104,10 @@ class MyTheme {
             Divider().paddingOnly(right: 12),
             Expanded(child: PeerTabPage()),
 """,
+    "flutter/windows/CMakeLists.txt": """
+project(rustdesk LANGUAGES CXX)
+set(BINARY_NAME "rustdesk")
+""",
     "flutter/windows/runner/Runner.rc": """
             VALUE "FileDescription", "RustDesk Remote Desktop" "\\0"
             VALUE "InternalName", "rustdesk" "\\0"
@@ -123,6 +126,107 @@ ProductName = "RustDesk"
 OriginalFilename = "rustdesk.exe"
 FileDescription = "RustDesk Remote Desktop"
 """,
+    "libs/portable/src/ui.rs": """
+const GIF_DATA: &[u8] = include_bytes!("./res/spin.gif");
+const BG_COLOR: [u8; 3] = [90, 90, 120];
+const BORDER_COLOR: [u8; 3] = [40, 40, 40];
+""",
+    "flutter/linux/CMakeLists.txt": """
+set(BINARY_NAME "rustdesk")
+set(APPLICATION_ID "com.carriez.flutter_hbb")
+""",
+    "flutter/linux/my_application.cc": """
+static const char* kSideButtonChannelName = "org.rustdesk.rustdesk/side_buttons";
+GdkPixbuf* icon = gtk_icon_theme_load_icon(theme, "rustdesk", icons[i], GTK_ICON_LOOKUP_NO_SVG, NULL);
+if (use_header_bar) {
+    gtk_header_bar_set_title(header_bar, "rustdesk");
+    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+} else {
+    gtk_window_set_title(window, "rustdesk");
+}
+"org.rustdesk.rustdesk/host",
+""",
+    "libs/scrap/src/common/drmtap_dl.rs": """
+impl DrmtapLib {
+    fn load() -> Option<Self> {
+        const INSTALLED: &str = "/usr/lib/rustdesk/libdrmtap.so.0";
+    }
+}
+""",
+    "res/rustdesk.desktop": "[Desktop Entry]\nName=RustDesk\nExec=rustdesk %u\nIcon=rustdesk\n",
+    "res/rustdesk-link.desktop": "[Desktop Entry]\nName=RustDesk\nExec=rustdesk %u\nIcon=rustdesk\n",
+    "res/rustdesk.service": "[Unit]\nDescription=RustDesk\n[Service]\nExecStart=/usr/bin/rustdesk --service\n",
+    "res/DEBIAN/postinst": "#!/bin/bash\nln -f -s /usr/share/rustdesk/rustdesk /usr/bin/rustdesk\n",
+    "res/DEBIAN/preinst": "#!/bin/bash\nservice rustdesk stop || true\n",
+    "res/DEBIAN/prerm": "#!/bin/bash\nrm -f /usr/bin/rustdesk\n",
+    "res/DEBIAN/postrm": "#!/bin/bash\nrm -rf /root/.config/rustdesk || true\n",
+    "build.py": """
+def generate_control_file(version):
+    content = \"\"\"Package: rustdesk
+Section: net
+Priority: optional
+Version: %s
+Architecture: %s
+Maintainer: rustdesk <info@rustdesk.com>
+Homepage: https://rustdesk.com
+Depends: libgtk-3-0
+Recommends: libegl1
+Conflicts: rustdesk-unattended-wayland
+Replaces: rustdesk-unattended-wayland
+Description: A remote control software.
+
+\"\"\" % (version, get_deb_arch())
+
+def stage_libdrmtap_into_deb(so_path):
+    system2('mkdir -p tmpdeb/usr/lib/rustdesk')
+    system2(f'cp "{so_path}" tmpdeb/usr/lib/rustdesk/')
+    system2(f'ln -sf "{so_basename}" tmpdeb/usr/lib/rustdesk/libdrmtap.so.0')
+
+def build_flutter_deb(version, features):
+    if not skip_cargo:
+        system2(f'cargo build --locked --features {features} --lib --release')
+        ffi_bindgen_function_refactor()
+    os.chdir('flutter')
+    system2('flutter build linux --release')
+    system2('mkdir -p tmpdeb/usr/bin/')
+    system2('mkdir -p tmpdeb/usr/share/rustdesk')
+    system2('mkdir -p tmpdeb/usr/share/rustdesk/files/systemd/')
+    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/256x256/apps/')
+    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/scalable/apps/')
+    system2('mkdir -p tmpdeb/usr/share/applications/')
+    system2('mkdir -p tmpdeb/usr/share/polkit-1/actions')
+    system2('rm tmpdeb/usr/bin/rustdesk || true')
+    system2(
+        f'cp -r {flutter_build_dir}/* tmpdeb/usr/share/rustdesk/')
+    system2(
+        'cp ../res/rustdesk.service tmpdeb/usr/share/rustdesk/files/systemd/')
+    system2(
+        'cp ../res/128x128@2x.png tmpdeb/usr/share/icons/hicolor/256x256/apps/rustdesk.png')
+    system2(
+        'cp ../res/scalable.svg tmpdeb/usr/share/icons/hicolor/scalable/apps/rustdesk.svg')
+    system2(
+        'cp ../res/rustdesk.desktop tmpdeb/usr/share/applications/rustdesk.desktop')
+    system2(
+        'cp ../res/rustdesk-link.desktop tmpdeb/usr/share/applications/rustdesk-link.desktop')
+    system2(
+        "echo \\"#!/bin/sh\\" >> tmpdeb/usr/share/rustdesk/files/polkit && chmod a+x tmpdeb/usr/share/rustdesk/files/polkit")
+    system2('mkdir -p tmpdeb/DEBIAN')
+    generate_control_file(version)
+    system2('cp -a ../res/DEBIAN/* tmpdeb/DEBIAN/')
+    md5_file_folder("tmpdeb/")
+    system2('dpkg-deb -b tmpdeb rustdesk.deb;')
+
+    system2('/bin/rm -rf tmpdeb/')
+    system2('/bin/rm -rf ../res/DEBIAN/control')
+    os.rename('rustdesk.deb', '../rustdesk-%s.deb' % version)
+    os.chdir("..")
+
+DRMTAP_DLOPEN_MARKER = b'/usr/lib/rustdesk/libdrmtap.so.0'
+
+def assert_staged_binary_is_drm():
+    binaries = [p for p in glob.glob('tmpdeb/usr/share/rustdesk/lib/librustdesk.so')
+                + glob.glob('tmpdeb/usr/share/rustdesk/rustdesk') if os.path.isfile(p)]
+""",
 }
 
 
@@ -136,6 +240,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
             full_path.parent.mkdir(parents=True, exist_ok=True)
             full_path.write_text(content, encoding="utf-8")
         (self.root / "flutter/assets").mkdir(parents=True, exist_ok=True)
+        (self.root / "libs/portable/src/res").mkdir(parents=True, exist_ok=True)
         (self.root / "res").mkdir(parents=True, exist_ok=True)
 
     def tearDown(self) -> None:
@@ -151,9 +256,9 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("rs-ny.rustdesk.com", config_txt)
         self.assertNotIn("OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=", config_txt)
 
+        # Modo padrão mantém P2P prioritário + fallback hbbr E2E habilitado
         client_txt = (self.root / "src/client.rs").read_text(encoding="utf-8")
-        self.assertIn("hbb_common::bail!", client_txt)
-        self.assertIn("CGNAT", client_txt)
+        self.assertNotIn("hbb_common::bail!", client_txt)
 
         common_txt = (self.root / "flutter/lib/common.dart").read_text(encoding="utf-8")
         self.assertIn("0xFF10B981", common_txt)
@@ -173,9 +278,53 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("PeerTabPage()", conn_txt)
         self.assertIn("ZettiaDesk", conn_txt)
 
+        win_cmake = (self.root / "flutter/windows/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('project(zettiadesk LANGUAGES CXX)', win_cmake)
+        self.assertIn('set(BINARY_NAME "zettiadesk")', win_cmake)
+
+        ui_rs = (self.root / "libs/portable/src/ui.rs").read_text(encoding="utf-8")
+        self.assertIn("[15, 23, 42]", ui_rs)
+        self.assertIn("[16, 185, 129]", ui_rs)
+        self.assertTrue((self.root / "libs/portable/src/res/label.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+
+        linux_cmake = (self.root / "flutter/linux/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('set(BINARY_NAME "zettiadesk")', linux_cmake)
+        self.assertIn('set(APPLICATION_ID "br.com.zettia.zettiadesk")', linux_cmake)
+
+        my_app = (self.root / "flutter/linux/my_application.cc").read_text(encoding="utf-8")
+        self.assertIn('gtk_icon_theme_load_icon(theme, "zettiadesk",', my_app)
+        self.assertIn('gtk_header_bar_set_title(header_bar, "ZettiaDesk");', my_app)
+        self.assertIn('gtk_window_set_title(window, "ZettiaDesk");', my_app)
+        self.assertIn("org.rustdesk.rustdesk/side_buttons", my_app)
+        self.assertIn("org.rustdesk.rustdesk/host", my_app)
+
+        drmtap_txt = (self.root / "libs/scrap/src/common/drmtap_dl.rs").read_text(encoding="utf-8")
+        self.assertIn('/usr/lib/zettiadesk/libdrmtap.so.0', drmtap_txt)
+
+        desktop_txt = (self.root / "res/rustdesk.desktop").read_text(encoding="utf-8")
+        self.assertIn("Name=ZettiaDesk", desktop_txt)
+        self.assertIn("Exec=zettiadesk %u", desktop_txt)
+        self.assertIn("Icon=zettiadesk", desktop_txt)
+
+        self.assertTrue((self.root / "res/zettiadesk.service").is_file())
+        self.assertIn("/usr/bin/zettiadesk", (self.root / "res/DEBIAN/postinst").read_text(encoding="utf-8"))
+        self.assertIn("gtk-update-icon-cache", (self.root / "res/DEBIAN/postinst").read_text(encoding="utf-8"))
+
+        build_txt = (self.root / "build.py").read_text(encoding="utf-8")
+        self.assertIn("Package: zettiadesk", build_txt)
+        self.assertIn("tmpdeb/usr/share/zettiadesk", build_txt)
+        self.assertIn("tmpdeb/usr/lib/zettiadesk", build_txt)
+        self.assertIn("librustdesk.so", build_txt)
+        self.assertIn("dpkg-deb -Zxz -b tmpdeb zettiadesk.deb;", build_txt)
+        self.assertIn("os.rename('zettiadesk.deb', '../zettiadesk.deb')", build_txt)
+
         self.assertTrue((self.root / "res/icon.ico").is_file())
         self.assertTrue((self.root / "flutter/windows/runner/resources/app_icon.ico").is_file())
         self.assertTrue((self.root / "flutter/assets/icon.svg").is_file())
+        for png_name in ("32x32.png", "64x64.png", "128x128.png", "128x128@2x.png", "icon.png", "mac-icon.png"):
+            png_file = self.root / "res" / png_name
+            self.assertTrue(png_file.is_file(), f"PNG ausente: {png_name}")
+            self.assertTrue(png_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
         # Verifica idempotência executando uma segunda vez
         snapshot_before = {
@@ -186,6 +335,12 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
             rel: (self.root / rel).read_text(encoding="utf-8") for rel in FIXTURES
         }
         self.assertEqual(snapshot_before, snapshot_after)
+
+    def test_strict_no_relay_optional_mode(self) -> None:
+        apply_all(self.root, self.assets_dir, "ZettiaDesk", strict_no_relay=True)
+        client_txt = (self.root / "src/client.rs").read_text(encoding="utf-8")
+        self.assertIn("hbb_common::bail!", client_txt)
+        self.assertIn("CGNAT", client_txt)
 
     def test_fails_loudly_when_anchor_missing(self) -> None:
         config_path = self.root / "libs/hbb_common/src/config.rs"

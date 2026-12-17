@@ -44,9 +44,9 @@
                     Sem instalação administrativa, sem menus confusos e com criptografia ponta a ponta nativa.
                 </p>
                 <div class="cta-group">
-                    <a id="primary-download-btn" href="downloads/ZettiaDesk-Portable-x64.exe?v=1.5.5-2" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary">
+                    <a id="primary-download-btn" href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" class="btn btn-primary">
                         <i class="bi bi-windows"></i>
-                        <span id="primary-download-label">Baixar para Windows (.exe Portátil)</span>
+                        <span id="primary-download-label">Baixar para Windows (zettiadesk.exe)</span>
                     </a>
                     <a href="#downloads" class="btn btn-secondary">
                         <i class="bi bi-grid-fill"></i>
@@ -119,11 +119,11 @@
                             <span class="badge badge-active">Disponível MVP</span>
                         </div>
                         <h3>Windows 7 SP1 ao 11 (x64)</h3>
-                        <p>Executável único portátil (.exe 64-bit). Roda nativamente com dois cliques sem instalar nada e sem pedir senha de Administrador.</p>
+                        <p>Executável portátil único (<strong>zettiadesk.exe</strong>). Roda nativamente com dois cliques sem instalar nada e sem pedir senha de Administrador.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-Portable-x64.exe?v=1.5.5-2" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary btn-sm">
-                            <i class="bi bi-download"></i> Baixar .exe Portátil
+                        <a href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" class="btn btn-primary btn-sm">
+                            <i class="bi bi-download"></i> Baixar zettiadesk.exe
                         </a>
                     </div>
                 </article>
@@ -134,15 +134,12 @@
                             <div class="card-icon"><i class="bi bi-ubuntu"></i></div>
                             <span class="badge badge-active">Disponível MVP</span>
                         </div>
-                        <h3>Linux Desktop (x64)</h3>
-                        <p>Para Debian, Ubuntu e Linux Mint: use o <strong>.AppImage portátil</strong> para rodar sem instalar nada (ou escolha o <strong>.deb</strong> caso prefira instalar).</p>
+                        <h3>Linux Desktop (Debian / Ubuntu / Mint)</h3>
+                        <p>Instalador oficial <strong>zettiadesk.deb</strong> (x86_64). Instala com dois cliques criando ícone e atalho <strong>ZettiaDesk</strong> no menu de aplicativos.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-x86_64.AppImage?v=1.5.5-2" data-download data-asset="ZettiaDesk-x86_64.AppImage" class="btn btn-primary btn-sm">
-                            <i class="bi bi-lightning-charge"></i> Baixar .AppImage Portátil
-                        </a>
-                        <a href="downloads/ZettiaDesk-x86_64.deb?v=1.5.5-2" data-download data-asset="ZettiaDesk-x86_64.deb" class="btn btn-secondary btn-sm">
-                            <i class="bi bi-box-seam"></i> Opção Instalável (.deb)
+                        <a href="downloads/zettiadesk.deb?v=1.5.5-3" data-download data-asset="zettiadesk.deb" class="btn btn-primary btn-sm">
+                            <i class="bi bi-box-seam"></i> Baixar zettiadesk.deb
                         </a>
                     </div>
                 </article>
@@ -242,7 +239,7 @@
             &nbsp;•&nbsp;
             <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">Licença Integral (AGPL-3.0)</a>
             &nbsp;•&nbsp;
-            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz?v=1.5.5-2" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
+            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz?v=1.5.5-3" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
         </p>
     </div>
 
@@ -262,11 +259,11 @@
             const primaryLabel = document.getElementById('primary-download-label');
 
             if (ua.includes('linux') && !ua.includes('android')) {
-                osLabel.textContent = 'Linux (x86_64)';
-                primaryBtn.href = 'downloads/ZettiaDesk-x86_64.AppImage?v=1.5.5-2';
-                primaryBtn.dataset.asset = 'ZettiaDesk-x86_64.AppImage';
+                osLabel.textContent = 'Linux Debian / Ubuntu / Mint (x64)';
+                primaryBtn.href = 'downloads/zettiadesk.deb?v=1.5.5-3';
+                primaryBtn.dataset.asset = 'zettiadesk.deb';
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
-                primaryLabel.textContent = 'Baixar para Linux (.AppImage Portátil)';
+                primaryLabel.textContent = 'Baixar para Linux (zettiadesk.deb)';
             } else if (ua.includes('android')) {
                 osLabel.textContent = 'Android (Fase 2 em breve)';
             } else if (ua.includes('mac')) {

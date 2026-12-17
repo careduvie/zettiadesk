@@ -1,4 +1,4 @@
-"""Aplica identidade visual, configuração P2P zero-config e UI minimalista ao código do RustDesk 1.5.5."""
+"""Aplica identidade visual, configuração P2P/E2E e empacotamento ZettiaDesk no RustDesk 1.5.5."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ import logging
 import os
 import re
 import shutil
+import struct
 from pathlib import Path
 
 DEFAULT_APP_NAME = "ZettiaDesk"
 ZETTIA_BRAND_MARKER = "// [Zettiadesk-Applied] Modificado por Zettia (desk.zettia.com.br) em 2026-12 — Licenciado sob GNU AGPL-3.0"
+ZETTIA_HASH_MARKER = "# [Zettiadesk-Applied] Modificado por Zettia (desk.zettia.com.br) em 2026-12 — Licenciado sob GNU AGPL-3.0"
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,17 +31,51 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _write_text(path: Path, content: str) -> None:
+def _write_text(path: Path, content: str, executable: bool = False) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+    if executable:
+        try:
+            os.chmod(path, 0o755)
+        except OSError:
+            pass
 
 
 def _replace_once(content: str, pattern: str, replacement: str, label: str, flags: int = 0) -> str:
     if ZETTIA_BRAND_MARKER in replacement and replacement.strip() in content:
         return content
+    if ZETTIA_HASH_MARKER in replacement and replacement.strip() in content:
+        return content
     new_content, count = re.subn(pattern, replacement, content, count=1, flags=flags)
     if count != 1:
         raise BrandingError(f"Âncora '{label}' não encontrada ou ambígua (ocorrências={count}).")
     return new_content
+
+
+def _extract_pngs_from_ico(ico_path: Path) -> dict[int, bytes]:
+    """Extrai os quadros PNG embutidos em um arquivo .ico multi-resolução."""
+    data = ico_path.read_bytes()
+    if len(data) < 6:
+        raise BrandingError(f"Arquivo .ico inválido ou truncado: {ico_path}")
+    _reserved, ico_type, count = struct.unpack_from("<HHH", data, 0)
+    if ico_type != 1 or count == 0:
+        raise BrandingError(f"Cabeçalho .ico inválido em {ico_path}")
+
+    png_sig = b"\x89PNG\r\n\x1a\n"
+    frames: dict[int, bytes] = {}
+    for index in range(count):
+        entry_offset = 6 + (16 * index)
+        if entry_offset + 16 > len(data):
+            raise BrandingError(f"Entrada {index} truncada em {ico_path}")
+        w_byte, _h_byte, _colors, _res, _planes, _bpp, size, offset = struct.unpack_from(
+            "<BBBBHHII", data, entry_offset
+        )
+        width = 256 if w_byte == 0 else w_byte
+        payload = data[offset : offset + size]
+        if len(payload) != size or not payload.startswith(png_sig):
+            raise BrandingError(f"Quadro {width}px não contém payload PNG válido em {ico_path}")
+        frames[width] = payload
+    return frames
 
 
 def patch_hbb_config(config_path: Path, app_name: str) -> None:
@@ -127,7 +163,7 @@ def patch_hbb_config(config_path: Path, app_name: str) -> None:
 
 
 def patch_client_no_relay(client_path: Path) -> None:
-    """Bloqueia fallback para relay (hbbr :21117) retornando mensagem amigável em PT-BR."""
+    """Modo estrito opcional: bloqueia fallback para relay (hbbr :21117) retornando mensagem PT-BR."""
     content = _read_text(client_path)
 
     if ZETTIA_BRAND_MARKER in content:
@@ -144,7 +180,7 @@ def patch_client_no_relay(client_path: Path) -> None:
     )
     content = _replace_once(content, anchor, injection, "request_relay", flags=re.DOTALL)
     _write_text(client_path, content)
-    logger.info("src/client.rs atualizado: fallback para relay desativado.")
+    logger.info("src/client.rs atualizado: fallback para relay desativado (modo estrito).")
 
 
 def patch_flutter_theme(common_dart_path: Path) -> None:
@@ -336,18 +372,34 @@ def patch_windows_branding_and_icons(
     assets_dir: Path,
     app_name: str,
 ) -> None:
-    """Atualiza metadados Win32, título da janela e substitui ícones do cliente e empacotador."""
+    """Atualiza nome do binário, metadados Win32, splash portátil e ícones PNG/ICO/SVG."""
+    app_slug = app_name.lower()
+
+    win_cmake = rustdesk_dir / "flutter/windows/CMakeLists.txt"
+    win_cmake_content = _read_text(win_cmake)
+    if ZETTIA_HASH_MARKER not in win_cmake_content:
+        win_cmake_content = _replace_once(
+            win_cmake_content,
+            r"project\(rustdesk LANGUAGES CXX\)",
+            f"{ZETTIA_HASH_MARKER}\nproject({app_slug} LANGUAGES CXX)",
+            "WindowsCMake.project",
+        )
+        win_cmake_content = _replace_once(
+            win_cmake_content,
+            r'set\(BINARY_NAME "rustdesk"\)',
+            f'set(BINARY_NAME "{app_slug}")',
+            "WindowsCMake.BINARY_NAME",
+        )
+        _write_text(win_cmake, win_cmake_content)
+
     runner_rc = rustdesk_dir / "flutter/windows/runner/Runner.rc"
     runner_content = _read_text(runner_rc)
     if ZETTIA_BRAND_MARKER not in runner_content:
-        runner_content = runner_content.replace(
-            '"RustDesk Remote Desktop"', f'"{app_name} Acesso Remoto P2P"'
-        ).replace(
-            '"InternalName", "rustdesk"', f'"InternalName", "{app_name.lower()}"'
-        ).replace(
-            '"OriginalFilename", "rustdesk.exe"', f'"OriginalFilename", "{app_name.lower()}.exe"'
-        ).replace(
-            '"ProductName", "RustDesk"', f'"ProductName", "{app_name}"'
+        runner_content = (
+            runner_content.replace('"RustDesk Remote Desktop"', f'"{app_name} Acesso Remoto P2P"')
+            .replace('"InternalName", "rustdesk"', f'"InternalName", "{app_slug}"')
+            .replace('"OriginalFilename", "rustdesk.exe"', f'"OriginalFilename", "{app_slug}.exe"')
+            .replace('"ProductName", "RustDesk"', f'"ProductName", "{app_name}"')
         )
         runner_content = f"{ZETTIA_BRAND_MARKER}\n{runner_content}"
         _write_text(runner_rc, runner_content)
@@ -363,20 +415,35 @@ def patch_windows_branding_and_icons(
 
     portable_toml = rustdesk_dir / "libs/portable/Cargo.toml"
     toml_content = _read_text(portable_toml)
-    toml_content = toml_content.replace(
-        'description = "RustDesk Remote Desktop"',
-        f'description = "{app_name} Acesso Remoto P2P"',
-    ).replace(
-        'ProductName = "RustDesk"',
-        f'ProductName = "{app_name}"',
-    ).replace(
-        'OriginalFilename = "rustdesk.exe"',
-        f'OriginalFilename = "{app_name.lower()}.exe"',
-    ).replace(
-        'FileDescription = "RustDesk Remote Desktop"',
-        f'FileDescription = "{app_name} Acesso Remoto P2P"',
+    toml_content = (
+        toml_content.replace('description = "RustDesk Remote Desktop"', f'description = "{app_name} Acesso Remoto P2P"')
+        .replace('ProductName = "RustDesk"', f'ProductName = "{app_name}"')
+        .replace('OriginalFilename = "rustdesk.exe"', f'OriginalFilename = "{app_slug}.exe"')
+        .replace('FileDescription = "RustDesk Remote Desktop"', f'FileDescription = "{app_name} Acesso Remoto P2P"')
     )
     _write_text(portable_toml, toml_content)
+
+    portable_ui = rustdesk_dir / "libs/portable/src/ui.rs"
+    ui_content = _read_text(portable_ui)
+    if ZETTIA_BRAND_MARKER not in ui_content:
+        ui_content = _replace_once(
+            ui_content,
+            r"const BG_COLOR: \[u8; 3\] = \[90, 90, 120\];",
+            f"{ZETTIA_BRAND_MARKER}\nconst BG_COLOR: [u8; 3] = [15, 23, 42];",
+            "PortableUI.BG_COLOR",
+        )
+        ui_content = _replace_once(
+            ui_content,
+            r"const BORDER_COLOR: \[u8; 3\] = \[40, 40, 40\];",
+            "const BORDER_COLOR: [u8; 3] = [16, 185, 129];",
+            "PortableUI.BORDER_COLOR",
+        )
+        _write_text(portable_ui, ui_content)
+
+    portable_label_src = assets_dir / "portable_label.png"
+    portable_label_dst = rustdesk_dir / "libs/portable/src/res/label.png"
+    if portable_label_src.is_file() and portable_label_dst.parent.is_dir():
+        shutil.copy2(portable_label_src, portable_label_dst)
 
     ico_src = assets_dir / "app_icon.ico"
     svg_src = assets_dir / "icon.svg"
@@ -392,6 +459,24 @@ def patch_windows_branding_and_icons(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ico_src, target)
 
+    png_frames = _extract_pngs_from_ico(ico_src)
+    res_dir = rustdesk_dir / "res"
+    res_dir.mkdir(parents=True, exist_ok=True)
+    png_targets = {
+        res_dir / "32x32.png": png_frames.get(32) or png_frames[max(png_frames)],
+        res_dir / "64x64.png": png_frames.get(64) or png_frames[max(png_frames)],
+        res_dir / "128x128.png": png_frames.get(128) or png_frames[max(png_frames)],
+        res_dir / "128x128@2x.png": png_frames.get(256) or png_frames[max(png_frames)],
+        res_dir / "icon.png": png_frames.get(256) or png_frames[max(png_frames)],
+        res_dir / "mac-icon.png": png_frames.get(256) or png_frames[max(png_frames)],
+    }
+    for png_path, png_bytes in png_targets.items():
+        png_path.write_bytes(png_bytes)
+
+    flutter_icon_png = rustdesk_dir / "flutter/assets/icon.png"
+    if flutter_icon_png.is_file():
+        flutter_icon_png.write_bytes(png_frames.get(256) or png_frames[max(png_frames)])
+
     if svg_src.is_file():
         svg_targets = [
             rustdesk_dir / "flutter/assets/icon.svg",
@@ -402,16 +487,373 @@ def patch_windows_branding_and_icons(
             if target.parent.is_dir():
                 shutil.copy2(svg_src, target)
 
-    logger.info("Metadados Win32 e ícones aplicados com sucesso.")
+    logger.info("Metadados Win32, splash portátil e ícones PNG/ICO/SVG aplicados com sucesso.")
 
 
-def apply_all(rustdesk_dir: Path, assets_dir: Path, app_name: str) -> None:
+def patch_linux_branding_and_deb(
+    rustdesk_dir: Path,
+    app_name: str,
+) -> None:
+    """Atualiza binário, APPLICATION_ID, .desktop, systemd, scripts DEBIAN e build.py para zettiadesk.deb."""
+    app_slug = app_name.lower()
+
+    linux_cmake = rustdesk_dir / "flutter/linux/CMakeLists.txt"
+    cmake_content = _read_text(linux_cmake)
+    if ZETTIA_HASH_MARKER not in cmake_content:
+        cmake_content = _replace_once(
+            cmake_content,
+            r'set\(BINARY_NAME "rustdesk"\)',
+            f'{ZETTIA_HASH_MARKER}\nset(BINARY_NAME "{app_slug}")',
+            "LinuxCMake.BINARY_NAME",
+        )
+        cmake_content = _replace_once(
+            cmake_content,
+            r'set\(APPLICATION_ID "com\.carriez\.flutter_hbb"\)',
+            f'set(APPLICATION_ID "br.com.zettia.{app_slug}")',
+            "LinuxCMake.APPLICATION_ID",
+        )
+        _write_text(linux_cmake, cmake_content)
+
+    my_app = rustdesk_dir / "flutter/linux/my_application.cc"
+    my_app_content = _read_text(my_app)
+    if ZETTIA_BRAND_MARKER not in my_app_content:
+        my_app_content = _replace_once(
+            my_app_content,
+            r'gtk_icon_theme_load_icon\(theme,\s*"rustdesk",',
+            f'gtk_icon_theme_load_icon(theme, "{app_slug}",',
+            "LinuxMyApp.icon_name",
+        )
+        my_app_content = _replace_once(
+            my_app_content,
+            r'gtk_header_bar_set_title\(header_bar,\s*"rustdesk"\);',
+            f'{ZETTIA_BRAND_MARKER}\n    gtk_header_bar_set_title(header_bar, "{app_name}");',
+            "LinuxMyApp.header_title",
+        )
+        my_app_content = _replace_once(
+            my_app_content,
+            r'gtk_window_set_title\(window,\s*"rustdesk"\);',
+            f'gtk_window_set_title(window, "{app_name}");',
+            "LinuxMyApp.window_title",
+        )
+        _write_text(my_app, my_app_content)
+
+    drmtap_dl = rustdesk_dir / "libs/scrap/src/common/drmtap_dl.rs"
+    drmtap_content = _read_text(drmtap_dl)
+    if ZETTIA_BRAND_MARKER not in drmtap_content:
+        drmtap_content = _replace_once(
+            drmtap_content,
+            r'const INSTALLED:\s*&str\s*=\s*"/usr/lib/rustdesk/libdrmtap\.so\.0";',
+            f'{ZETTIA_BRAND_MARKER}\n        const INSTALLED: &str = "/usr/lib/{app_slug}/libdrmtap.so.0";',
+            "DrmtapDL.INSTALLED",
+        )
+        _write_text(drmtap_dl, drmtap_content)
+
+    desktop_entry = (
+        "[Desktop Entry]\n"
+        f"Name={app_name}\n"
+        "GenericName=Acesso Remoto P2P\n"
+        "Comment=Acesso remoto P2P direto com criptografia ponta a ponta\n"
+        f"Exec={app_slug} %u\n"
+        f"Icon={app_slug}\n"
+        "Terminal=false\n"
+        "Type=Application\n"
+        "StartupNotify=true\n"
+        "Categories=Network;RemoteAccess;GTK;\n"
+        "Keywords=internet;linux;remote-control;p2p;zettiadesk;remote-desktop;\n"
+        "Actions=new-window;\n"
+        f"StartupWMClass={app_slug}\n\n"
+        "[Desktop Action new-window]\n"
+        "Name=Abrir Nova Janela\n"
+        f"Exec={app_slug} %u\n"
+    )
+    _write_text(rustdesk_dir / "res/rustdesk.desktop", desktop_entry)
+
+    link_desktop_entry = (
+        "[Desktop Entry]\n"
+        f"Name={app_name}\n"
+        "NoDisplay=true\n"
+        f"MimeType=x-scheme-handler/{app_slug};\n"
+        f"TryExec={app_slug}\n"
+        f"Exec={app_slug} %u\n"
+        f"Icon={app_slug}\n"
+        "Terminal=false\n"
+        "Type=Application\n"
+        "StartupNotify=false\n"
+        f"StartupWMClass={app_slug}\n"
+    )
+    _write_text(rustdesk_dir / "res/rustdesk-link.desktop", link_desktop_entry)
+
+    systemd_unit = (
+        "[Unit]\n"
+        f"Description={app_name} Acesso Remoto P2P\n"
+        "Requires=network.target\n"
+        "After=systemd-user-sessions.service\n\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"ExecStart=/usr/bin/{app_slug} --service\n"
+        f'ExecStop=pkill -f "{app_slug} --"\n'
+        f"PIDFile=/run/{app_slug}.pid\n"
+        "KillMode=mixed\n"
+        "TimeoutStopSec=30\n"
+        "User=root\n"
+        "LimitNOFILE=100000\n"
+        'Environment="PULSE_LATENCY_MSEC=60" "PIPEWIRE_LATENCY=1024/48000"\n\n'
+        "[Install]\n"
+        "WantedBy=multi-user.target\n"
+    )
+    _write_text(rustdesk_dir / "res/rustdesk.service", systemd_unit)
+    _write_text(rustdesk_dir / f"res/{app_slug}.service", systemd_unit)
+
+    postinst_script = (
+        "#!/bin/bash\n"
+        "set -e\n\n"
+        'if [ "$1" = configure ]; then\n'
+        "\tINITSYS=$(ls -al /proc/1/exe | awk -F' ' '{print $NF}' | awk -F'/' '{print $NF}')\n"
+        f"\tln -f -s /usr/share/{app_slug}/{app_slug} /usr/bin/{app_slug}\n\n"
+        '\tif [ "systemd" == "$INITSYS" ]; then\n'
+        f"\t\tif [ -e /etc/systemd/system/{app_slug}.service ]; then\n"
+        f"\t\t\trm -f /etc/systemd/system/{app_slug}.service /usr/lib/systemd/system/{app_slug}.service /usr/lib/systemd/user/{app_slug}.service >/dev/null 2>&1\n"
+        "\t\tfi\n"
+        "\t\tmkdir -p /usr/lib/systemd/system/\n"
+        f"\t\tcp /usr/share/{app_slug}/files/systemd/{app_slug}.service /usr/lib/systemd/system/{app_slug}.service\n"
+        "\t\tif [ -e /usr/bin/pkill ]; then\n"
+        f'\t\t\tsed -i "s|pkill|/usr/bin/pkill|g" /usr/lib/systemd/system/{app_slug}.service\n'
+        "\t\tfi\n"
+        "\t\tsystemctl daemon-reload\n"
+        f"\t\tsystemctl enable {app_slug}\n"
+        f"\t\tsystemctl start {app_slug}\n"
+        "\tfi\n\n"
+        "\tif command -v gtk-update-icon-cache >/dev/null 2>&1; then\n"
+        "\t\tgtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true\n"
+        "\tfi\n"
+        "\tif command -v update-desktop-database >/dev/null 2>&1; then\n"
+        "\t\tupdate-desktop-database /usr/share/applications >/dev/null 2>&1 || true\n"
+        "\tfi\n"
+        "fi\n"
+    )
+    preinst_script = (
+        "#!/bin/bash\n"
+        "set -e\n\n"
+        "case $1 in\n"
+        "    install|upgrade)\n"
+        "\t\tINITSYS=$(ls -al /proc/1/exe | awk -F' ' '{print $NF}' | awk -F'/' '{print $NF}')\n"
+        '\t\tif [ "systemd" == "${INITSYS}" ]; then\n'
+        f"\t\t\tservice {app_slug} stop || true\n"
+        "\t\t\tsleep 1\n"
+        "\t\t\trm -rf /usr/bin/libsciter-gtk.so\n"
+        "\t\tfi\n"
+        "        ;;\n"
+        "esac\n\n"
+        "exit 0\n"
+    )
+    prerm_script = (
+        "#!/bin/bash\n"
+        "set -e\n\n"
+        "case $1 in\n"
+        "    remove|upgrade)\n"
+        "\t\tINITSYS=$(ls -al /proc/1/exe | awk -F' ' '{print $NF}' | awk -F'/' '{print $NF}')\n"
+        f"\t\trm -f /usr/bin/{app_slug}\n\n"
+        '\t\tif [ "systemd" == "${INITSYS}" ]; then\n'
+        f"\t\t\tsystemctl stop {app_slug} || true\n"
+        f"\t\t\tsystemctl disable {app_slug} || true\n"
+        f"\t\t\trm -f /etc/systemd/system/{app_slug}.service /usr/lib/systemd/system/{app_slug}.service || true\n"
+        f"\t\t\tserverUser=$(ps -ef | grep -E '{app_slug} +--server' | grep -v 'sudo ' | awk '{{print $1}}' | head -1)\n"
+        '\t\t\tif [ "$serverUser" != "" ] && [ "$serverUser" != "root" ]; then\n'
+        f"\t\t\t\tsystemctl --machine=${{serverUser}}@.host --user stop {app_slug} >/dev/null 2>&1 || true\n"
+        "\t\t\tfi\n"
+        f"\t\t\trm -f /usr/lib/systemd/user/{app_slug}.service >/dev/null 2>&1 || true\n"
+        "\t\tfi\n"
+        "        ;;\n"
+        "esac\n\n"
+        "exit 0\n"
+    )
+    postrm_script = (
+        "#!/bin/bash\n"
+        "set -e\n\n"
+        "case $1 in\n"
+        "    purge)\n"
+        f"\t\trm -rf /root/.config/{app_slug} || true\n"
+        "        ;;\n"
+        "esac\n\n"
+        "exit 0\n"
+    )
+    _write_text(rustdesk_dir / "res/DEBIAN/postinst", postinst_script, executable=True)
+    _write_text(rustdesk_dir / "res/DEBIAN/preinst", preinst_script, executable=True)
+    _write_text(rustdesk_dir / "res/DEBIAN/prerm", prerm_script, executable=True)
+    _write_text(rustdesk_dir / "res/DEBIAN/postrm", postrm_script, executable=True)
+
+    build_py = rustdesk_dir / "build.py"
+    build_content = _read_text(build_py)
+    if ZETTIA_HASH_MARKER not in build_content:
+        build_content = _replace_once(
+            build_content,
+            r'content = """Package: rustdesk',
+            f'{ZETTIA_HASH_MARKER}\n    content = """Package: {app_slug}',
+            "BuildPy.control_package",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"Maintainer: rustdesk <info@rustdesk\.com>",
+            "Maintainer: Zettia <zettia@zettia.com.br>",
+            "BuildPy.control_maintainer",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"Homepage: https://rustdesk\.com",
+            "Homepage: https://desk.zettia.com.br",
+            "BuildPy.control_homepage",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"Conflicts: rustdesk-unattended-wayland",
+            f"Conflicts: {app_slug}-unattended-wayland",
+            "BuildPy.control_conflicts",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"Replaces: rustdesk-unattended-wayland",
+            f"Replaces: {app_slug}-unattended-wayland",
+            "BuildPy.control_replaces",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"Description: A remote control software\.",
+            f"Description: {app_name} - Acesso remoto P2P direto com criptografia ponta a ponta.",
+            "BuildPy.control_description",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"DRMTAP_DLOPEN_MARKER = b'/usr/lib/rustdesk/libdrmtap\.so\.0'",
+            f"DRMTAP_DLOPEN_MARKER = b'/usr/lib/{app_slug}/libdrmtap.so.0'",
+            "BuildPy.DRMTAP_DLOPEN_MARKER",
+        )
+        build_content = build_content.replace(
+            "tmpdeb/usr/lib/rustdesk",
+            f"tmpdeb/usr/lib/{app_slug}",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"tmpdeb/usr/share/rustdesk/lib/librustdesk\.so",
+            f"tmpdeb/usr/share/{app_slug}/lib/librustdesk.so",
+            "BuildPy.assert_drm_lib",
+        )
+        build_content = _replace_once(
+            build_content,
+            r"glob\.glob\('tmpdeb/usr/share/rustdesk/rustdesk'\)",
+            f"glob.glob('tmpdeb/usr/share/{app_slug}/{app_slug}')",
+            "BuildPy.assert_drm_bin",
+        )
+
+        deb_block_pattern = (
+            r"(def build_flutter_deb\(version, features\):.*?\n)"
+            r"(    if not skip_cargo:.*?\n.*?\n.*?\n)"
+            r"    os\.chdir\('flutter'\)\n"
+            r"    system2\('flutter build linux --release'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/bin/'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/rustdesk'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/rustdesk/files/systemd/'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/icons/hicolor/256x256/apps/'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/icons/hicolor/scalable/apps/'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/applications/'\)\n"
+            r"    system2\('mkdir -p tmpdeb/usr/share/polkit-1/actions'\)\n"
+            r"    system2\('rm tmpdeb/usr/bin/rustdesk \|\| true'\)\n"
+            r"    system2\(\n"
+            r"        f'cp -r \{flutter_build_dir\}/\* tmpdeb/usr/share/rustdesk/'\)\n"
+            r"    system2\(\n"
+            r"        'cp \.\./res/rustdesk\.service tmpdeb/usr/share/rustdesk/files/systemd/'\)\n"
+            r"    system2\(\n"
+            r"        'cp \.\./res/128x128@2x\.png tmpdeb/usr/share/icons/hicolor/256x256/apps/rustdesk\.png'\)\n"
+            r"    system2\(\n"
+            r"        'cp \.\./res/scalable\.svg tmpdeb/usr/share/icons/hicolor/scalable/apps/rustdesk\.svg'\)\n"
+            r"    system2\(\n"
+            r"        'cp \.\./res/rustdesk\.desktop tmpdeb/usr/share/applications/rustdesk\.desktop'\)\n"
+            r"    system2\(\n"
+            r"        'cp \.\./res/rustdesk-link\.desktop tmpdeb/usr/share/applications/rustdesk-link\.desktop'\)\n"
+            r"    system2\(\n"
+            r'        "echo \\"#!/bin/sh\\" >> tmpdeb/usr/share/rustdesk/files/polkit && chmod a\+x tmpdeb/usr/share/rustdesk/files/polkit"\)'
+        )
+        deb_block_repl = (
+            r"\1\2"
+            "    os.chdir('flutter')\n"
+            "    system2('flutter build linux --release')\n"
+            "    system2('mkdir -p tmpdeb/usr/bin/')\n"
+            f"    system2('mkdir -p tmpdeb/usr/share/{app_slug}')\n"
+            f"    system2('mkdir -p tmpdeb/usr/share/{app_slug}/files/systemd/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/256x256/apps/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/128x128/apps/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/64x64/apps/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/32x32/apps/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/icons/hicolor/scalable/apps/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/applications/')\n"
+            "    system2('mkdir -p tmpdeb/usr/share/polkit-1/actions')\n"
+            f"    system2('rm tmpdeb/usr/bin/{app_slug} || true')\n"
+            "    system2(\n"
+            f"        f'cp -r {{flutter_build_dir}}/* tmpdeb/usr/share/{app_slug}/')\n"
+            "    system2(\n"
+            f"        'cp ../res/{app_slug}.service tmpdeb/usr/share/{app_slug}/files/systemd/{app_slug}.service')\n"
+            "    system2(\n"
+            f"        'cp ../res/128x128@2x.png tmpdeb/usr/share/icons/hicolor/256x256/apps/{app_slug}.png')\n"
+            "    system2(\n"
+            f"        'cp ../res/128x128.png tmpdeb/usr/share/icons/hicolor/128x128/apps/{app_slug}.png')\n"
+            "    system2(\n"
+            f"        'cp ../res/64x64.png tmpdeb/usr/share/icons/hicolor/64x64/apps/{app_slug}.png')\n"
+            "    system2(\n"
+            f"        'cp ../res/32x32.png tmpdeb/usr/share/icons/hicolor/32x32/apps/{app_slug}.png')\n"
+            "    system2(\n"
+            f"        'cp ../res/scalable.svg tmpdeb/usr/share/icons/hicolor/scalable/apps/{app_slug}.svg')\n"
+            "    system2(\n"
+            f"        'cp ../res/rustdesk.desktop tmpdeb/usr/share/applications/{app_slug}.desktop')\n"
+            "    system2(\n"
+            f"        'cp ../res/rustdesk-link.desktop tmpdeb/usr/share/applications/{app_slug}-link.desktop')\n"
+            "    system2(\n"
+            f'        "echo \\"#!/bin/sh\\" >> tmpdeb/usr/share/{app_slug}/files/polkit && chmod a+x tmpdeb/usr/share/{app_slug}/files/polkit")'
+        )
+        build_content = _replace_once(
+            build_content,
+            deb_block_pattern,
+            deb_block_repl,
+            "BuildPy.build_flutter_deb_stage",
+            flags=re.DOTALL,
+        )
+
+        deb_pkg_pattern = (
+            r"    system2\('dpkg-deb -b tmpdeb rustdesk\.deb;'\)\n\n"
+            r"    system2\('/bin/rm -rf tmpdeb/'\)\n"
+            r"    system2\('/bin/rm -rf \.\./res/DEBIAN/control'\)\n"
+            r"    os\.rename\('rustdesk\.deb', '\.\./rustdesk-%s\.deb' % version\)"
+        )
+        deb_pkg_repl = (
+            f"    system2('dpkg-deb -Zxz -b tmpdeb {app_slug}.deb;')\n\n"
+            "    system2('/bin/rm -rf tmpdeb/')\n"
+            "    system2('/bin/rm -rf ../res/DEBIAN/control')\n"
+            f"    os.rename('{app_slug}.deb', '../{app_slug}.deb')"
+        )
+        build_content = _replace_once(
+            build_content,
+            deb_pkg_pattern,
+            deb_pkg_repl,
+            "BuildPy.build_flutter_deb_pkg",
+        )
+        _write_text(build_py, build_content)
+
+    logger.info("Identidade Linux (.desktop, systemd, DEBIAN e build.py) aplicada para '%s'.", app_slug)
+
+
+def apply_all(
+    rustdesk_dir: Path,
+    assets_dir: Path,
+    app_name: str,
+    strict_no_relay: bool = False,
+) -> None:
     """Executa todas as customizações na árvore do RustDesk sem gravar segredos em código-fonte."""
     if not rustdesk_dir.is_dir():
         raise BrandingError(f"Diretório do RustDesk não existe: {rustdesk_dir}")
 
     patch_hbb_config(rustdesk_dir / "libs/hbb_common/src/config.rs", app_name)
-    patch_client_no_relay(rustdesk_dir / "src/client.rs")
+    if strict_no_relay:
+        patch_client_no_relay(rustdesk_dir / "src/client.rs")
+    else:
+        logger.info("src/client.rs mantido com P2P prioritário + fallback hbbr E2E.")
     patch_flutter_theme(rustdesk_dir / "flutter/lib/common.dart")
     patch_flutter_ui(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_tab_page.dart",
@@ -420,6 +862,7 @@ def apply_all(rustdesk_dir: Path, assets_dir: Path, app_name: str) -> None:
         app_name,
     )
     patch_windows_branding_and_icons(rustdesk_dir, assets_dir, app_name)
+    patch_linux_branding_and_deb(rustdesk_dir, app_name)
 
 
 def main() -> None:
@@ -432,8 +875,13 @@ def main() -> None:
         default=os.environ.get("ZETTIA_APP_NAME", DEFAULT_APP_NAME),
         help="Nome comercial do aplicativo",
     )
+    parser.add_argument(
+        "--strict-no-relay",
+        action="store_true",
+        help="Opcional: bloqueia fallback para hbbr em request_relay",
+    )
     args = parser.parse_args()
-    apply_all(args.rustdesk_dir, args.assets_dir, args.app_name)
+    apply_all(args.rustdesk_dir, args.assets_dir, args.app_name, strict_no_relay=args.strict_no_relay)
 
 
 if __name__ == "__main__":
