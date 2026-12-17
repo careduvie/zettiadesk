@@ -1,0 +1,34 @@
+================================================================================
+ZettiaDesk — Aviso de Direitos Autorais, Modificações e Marca (GNU AGPL-3.0)
+================================================================================
+
+1. PROJETO ORIGINAL (UPSTREAM)
+   O ZettiaDesk é um trabalho derivado do projeto de código aberto RustDesk:
+   - Projeto original: RustDesk (https://github.com/rustdesk/rustdesk)
+   - Versão base adotada: tag 1.5.5
+   - Copyright upstream: Copyright © Purslane Tech Pte. Ltd. and RustDesk contributors
+   - Licença: GNU Affero General Public License v3.0 (AGPL-3.0) — texto integral
+     disponível no arquivo LICENSE na raiz deste repositório.
+
+2. MODIFICAÇÕES REALIZADAS PELA ZETTIA (Seção 5a da GNU AGPL-3.0)
+   A partir de dezembro de 2026, a Zettia (https://desk.zettia.com.br) realizou as
+   seguintes alterações sobre a base RustDesk 1.5.5 por meio do módulo
+   client-customizer/apply_zettiadesk_branding.py:
+   - libs/hbb_common/src/config.rs: suporte a injeção em tempo de compilação
+     (option_env!) para servidor de sinalização e chave pública, além do nome
+     de aplicação ZettiaDesk;
+   - src/client.rs: remoção de fallback automático de relay para operação P2P
+     estrita com mensagem amigável em Português do Brasil;
+   - flutter/lib/common.dart: aplicação da paleta de cores Zettia (#10B981);
+   - flutter/lib/desktop/pages/desktop_tab_page.dart, desktop_home_page.dart e
+     connection_page.dart: simplificação da interface desktop para exibição
+     direta de ID, senha e campo de conexão ao parceiro;
+   - flutter/windows/runner/Runner.rc, main.cpp, libs/portable/Cargo.toml e
+     ativos de ícones: atualização de ícones e metadados de exibição para
+     ZettiaDesk, preservando os avisos de copyright originais.
+
+3. AVISO DE MARCA REGISTRADA (TRADEMARK NOTICE)
+   "RustDesk" é marca de Purslane Tech Pte. Ltd.
+   "Zettia" e "ZettiaDesk" são marcas próprias da Zettia.
+   Este projeto não possui afiliação, patrocínio ou endosso oficial da Purslane
+   Tech Pte. Ltd. ou dos mantenedores oficiais do RustDesk.

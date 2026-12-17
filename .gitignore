@@ -1,0 +1,23 @@
+# Arquivos de ambiente e segredos
+.env
+*.key
+id_ed25519
+!id_ed25519.pub
+
+# Diretorios de build e temporarios
+dist/
+build/
+target/
+upstream-rustdesk/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Binarios pesados distribuidos via GitHub Releases / Hostinger
+web/downloads/*.exe
+web/downloads/*.deb
+web/downloads/*.AppImage
+web/downloads/*.apk
+web/downloads/*.dmg
+web/downloads/*.tar.gz
+!web/downloads/.gitkeep
