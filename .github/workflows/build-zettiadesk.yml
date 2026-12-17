@@ -196,7 +196,11 @@ jobs:
         run: |
           cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT/"
           pushd "$FLUTTER_ROOT"
-          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          if git apply --reverse --check flutter_3.24.4_dropdown_menu_enableFilter.diff 2>/dev/null; then
+            echo "Patch Flutter 3.24 ja aplicado no cache (idempotente)."
+          else
+            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          fi
           popd
 
       - name: Obter Pacotes Flutter
@@ -366,7 +370,11 @@ jobs:
         run: |
           cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT/"
           pushd "$FLUTTER_ROOT"
-          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          if git apply --reverse --check flutter_3.24.4_dropdown_menu_enableFilter.diff 2>/dev/null; then
+            echo "Patch Flutter 3.24 ja aplicado no cache (idempotente)."
+          else
+            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          fi
           popd
 
       - name: Configurar vcpkg e Dependências
