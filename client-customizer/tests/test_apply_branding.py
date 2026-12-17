@@ -77,6 +77,17 @@ class MyTheme {
               )
 """,
     "flutter/lib/desktop/pages/desktop_home_page.dart": """
+      if (bind.isCustomClient())
+        Align(
+          alignment: Alignment.center,
+          child: loadPowered(context),
+        ),
+      Column(
+        children: [
+          SingleChildScrollView(),
+          Expanded(child: Container())
+        ],
+      )
   Widget buildPopupMenu(BuildContext context) {
     return InkWell();
   }
@@ -150,6 +161,13 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
 
         tab_txt = (self.root / "flutter/lib/desktop/pages/desktop_tab_page.dart").read_text(encoding="utf-8")
         self.assertIn("offstage: true,", tab_txt)
+
+        home_txt = (self.root / "flutter/lib/desktop/pages/desktop_home_page.dart").read_text(encoding="utf-8")
+        self.assertNotIn("loadPowered(context)", home_txt)
+        self.assertIn("ZettiaDesk • by Zettia", home_txt)
+        self.assertIn("Sobre o ZettiaDesk", home_txt)
+        self.assertIn("GNU Affero General Public License v3.0", home_txt)
+        self.assertIn("https://github.com/careduvie/zettiadesk", home_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("PeerTabPage()", conn_txt)

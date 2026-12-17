@@ -22,7 +22,8 @@ ZettiaDesk — Aviso de Direitos Autorais, Modificações e Marca (GNU AGPL-3.0)
    - flutter/lib/common.dart: aplicação da paleta de cores Zettia (#10B981);
    - flutter/lib/desktop/pages/desktop_tab_page.dart, desktop_home_page.dart e
      connection_page.dart: simplificação da interface desktop para exibição
-     direta de ID, senha e campo de conexão ao parceiro;
+     direta de ID, senha e campo de conexão ao parceiro, além da inclusão do
+     botão e diálogo "Sobre o ZettiaDesk" com atribuição GNU AGPL-3.0 (Seção 5d);
    - flutter/windows/runner/Runner.rc, main.cpp, libs/portable/Cargo.toml e
      ativos de ícones: atualização de ícones e metadados de exibição para
      ZettiaDesk, preservando os avisos de copyright originais.

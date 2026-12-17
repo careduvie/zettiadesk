@@ -191,6 +191,91 @@ def patch_flutter_ui(
     if ZETTIA_BRAND_MARKER not in home_content:
         home_content = _replace_once(
             home_content,
+            r"child:\s*loadPowered\(context\),",
+            (
+                "child: Padding(\n"
+                "            padding: const EdgeInsets.only(top: 12, bottom: 2),\n"
+                "            child: InkWell(\n"
+                "              onTap: () => launchUrl(Uri.parse('https://desk.zettia.com.br')),\n"
+                "              child: const Text(\n"
+                f"                '{app_name} • by Zettia',\n"
+                "                style: TextStyle(\n"
+                "                  fontSize: 12,\n"
+                "                  fontWeight: FontWeight.w600,\n"
+                "                  color: Color(0xFF10B981),\n"
+                "                ),\n"
+                "              ),\n"
+                "            ),\n"
+                "          ),"
+            ),
+            "DesktopHomePage.loadPowered",
+        )
+        about_footer = (
+            "Expanded(child: Container()),\n"
+            "                Padding(\n"
+            "                  padding: const EdgeInsets.only(bottom: 10, left: 12, right: 12),\n"
+            "                  child: InkWell(\n"
+            "                    borderRadius: BorderRadius.circular(8),\n"
+            "                    onTap: () {\n"
+            "                      showDialog<void>(\n"
+            "                        context: context,\n"
+            "                        builder: (ctx) => AlertDialog(\n"
+            f"                          title: const Text('Sobre o {app_name}'),\n"
+            "                          content: const SingleChildScrollView(\n"
+            "                            child: Column(\n"
+            "                              mainAxisSize: MainAxisSize.min,\n"
+            "                              crossAxisAlignment: CrossAxisAlignment.start,\n"
+            "                              children: [\n"
+            f"                                Text('{app_name} • Acesso Remoto P2P Criptografado', style: TextStyle(fontWeight: FontWeight.w600)),\n"
+            "                                SizedBox(height: 8),\n"
+            "                                Text('Mantido pela Zettia (desk.zettia.com.br). Conexão direta Peer-to-Peer com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
+            "                                SizedBox(height: 12),\n"
+            "                                Text('Software Livre & Atribuição (GNU AGPL-3.0)', style: TextStyle(fontWeight: FontWeight.w600)),\n"
+            "                                SizedBox(height: 6),\n"
+            f"                                Text('O {app_name} é derivado do projeto de código aberto RustDesk (Copyright © Purslane Tech Pte. Ltd. e contribuidores), licenciado sob a GNU Affero General Public License v3.0 (AGPL-3.0). Não há afiliação oficial ou endosso da marca RustDesk.'),\n"
+            "                              ],\n"
+            "                            ),\n"
+            "                          ),\n"
+            "                          actions: [\n"
+            "                            TextButton(\n"
+            "                              onPressed: () => launchUrl(Uri.parse('https://github.com/careduvie/zettiadesk')),\n"
+            "                              child: const Text('Código-Fonte (GitHub)'),\n"
+            "                            ),\n"
+            "                            TextButton(\n"
+            "                              onPressed: () => launchUrl(Uri.parse('https://desk.zettia.com.br/LICENSE-AGPL-3.0.txt')),\n"
+            "                              child: const Text('Licença AGPL-3.0'),\n"
+            "                            ),\n"
+            "                            TextButton(\n"
+            "                              onPressed: () => Navigator.of(ctx).pop(),\n"
+            "                              child: const Text('Fechar'),\n"
+            "                            ),\n"
+            "                          ],\n"
+            "                        ),\n"
+            "                      );\n"
+            "                    },\n"
+            "                    child: Padding(\n"
+            "                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),\n"
+            "                      child: Row(\n"
+            "                        mainAxisAlignment: MainAxisAlignment.center,\n"
+            "                        mainAxisSize: MainAxisSize.min,\n"
+            "                        children: [\n"
+            "                          Icon(Icons.info_outline, size: 15, color: Colors.grey.withOpacity(0.85)),\n"
+            "                          const SizedBox(width: 6),\n"
+            f"                          Text('Sobre o {app_name}', style: TextStyle(fontSize: 12, color: Colors.grey.withOpacity(0.85))),\n"
+            "                        ],\n"
+            "                      ),\n"
+            "                    ),\n"
+            "                  ),\n"
+            "                ),"
+        )
+        home_content = _replace_once(
+            home_content,
+            r"Expanded\(child:\s*Container\(\)\),?",
+            about_footer,
+            "DesktopHomePage.aboutFooter",
+        )
+        home_content = _replace_once(
+            home_content,
             r"(Widget buildPopupMenu\(BuildContext context\) \{\s*\n)",
             f"\\1    {ZETTIA_BRAND_MARKER}\n    return const SizedBox.shrink();\n",
             "DesktopHomePage.buildPopupMenu",
@@ -202,7 +287,7 @@ def patch_flutter_ui(
             "DesktopHomePage.buildHelpCards",
         )
         _write_text(home_page_path, home_content)
-        logger.info("Menus avançados e banners de instalação ocultados em desktop_home_page.dart.")
+        logger.info("Marca ZettiaDesk, diálogo Sobre (AGPL-3.0) e simplificação aplicados em desktop_home_page.dart.")
 
     conn_content = _read_text(connection_page_path)
     if ZETTIA_BRAND_MARKER not in conn_content:
