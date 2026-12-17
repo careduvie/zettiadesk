@@ -64,6 +64,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=no -p $SshPort $RemoteTarget "mkdi
 
 scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no `
     "$WebDir\index.html" `
+    "$WebDir\404.html" `
     "$WebDir\style.css" `
     "$WebDir\.htaccess" `
     "$WebDir\LICENSE-AGPL-3.0.txt" `

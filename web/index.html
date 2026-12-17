@@ -44,7 +44,7 @@
                     Sem instalação administrativa, sem menus confusos e com criptografia ponta a ponta nativa.
                 </p>
                 <div class="cta-group">
-                    <a id="primary-download-btn" href="downloads/ZettiaDesk-Portable-x64.exe" data-download class="btn btn-primary">
+                    <a id="primary-download-btn" href="downloads/ZettiaDesk-Portable-x64.exe" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary">
                         <i class="bi bi-windows"></i>
                         <span id="primary-download-label">Baixar para Windows (.exe Portátil)</span>
                     </a>
@@ -122,7 +122,7 @@
                         <p>Executável único portátil (.exe x64). Roda com dois cliques sem precisar instalar ou pedir senha de Administrador.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-Portable-x64.exe" data-download class="btn btn-primary btn-sm">
+                        <a href="downloads/ZettiaDesk-Portable-x64.exe" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary btn-sm">
                             <i class="bi bi-download"></i> Baixar .exe Portátil
                         </a>
                     </div>
@@ -138,7 +138,7 @@
                         <p>Compatível com Linux Mint, Ubuntu e Debian (x86_64). Recomendado em sessão X11 para controle direto sem popups.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-x86_64.deb" data-download class="btn btn-secondary btn-sm">
+                        <a href="downloads/ZettiaDesk-x86_64.deb" data-download data-asset="ZettiaDesk-x86_64.deb" class="btn btn-secondary btn-sm">
                             <i class="bi bi-box-seam"></i> Baixar Pacote .deb
                         </a>
                     </div>
@@ -239,13 +239,16 @@
             &nbsp;•&nbsp;
             <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">Licença Integral (AGPL-3.0)</a>
             &nbsp;•&nbsp;
-            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz" data-download>Pacote Fonte (.tar.gz)</a>
+            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
         </p>
     </div>
 
     <div id="download-toast" class="toast-notice" role="status" aria-live="polite">
         <i class="bi bi-info-circle-fill"></i>
-        <p id="download-toast-msg"></p>
+        <div>
+            <p id="download-toast-msg"></p>
+            <a id="download-toast-link" href="https://github.com/careduvie/zettiadesk/actions" target="_blank" rel="noopener" style="display:inline-block;margin-top:0.45rem;color:#34d399;font-size:0.84rem;font-weight:600;text-decoration:none;">Acompanhar compilação no GitHub Actions &rarr;</a>
+        </div>
     </div>
 
     <script>
@@ -258,6 +261,7 @@
             if (ua.includes('linux') && !ua.includes('android')) {
                 osLabel.textContent = 'Linux (x86_64)';
                 primaryBtn.href = 'downloads/ZettiaDesk-x86_64.deb';
+                primaryBtn.dataset.asset = 'ZettiaDesk-x86_64.deb';
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
                 primaryLabel.textContent = 'Baixar para Linux (.deb x64)';
             } else if (ua.includes('android')) {
@@ -268,21 +272,54 @@
 
             const toast = document.getElementById('download-toast');
             const toastMsg = document.getElementById('download-toast-msg');
+            const toastLink = document.getElementById('download-toast-link');
+            let toastTimer = null;
+
+            const showNotice = (message, showActionsLink = true) => {
+                toastMsg.textContent = message;
+                toastLink.style.display = showActionsLink ? 'inline-block' : 'none';
+                toast.classList.add('show');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toast.classList.remove('show'), 9000);
+            };
 
             document.querySelectorAll('a[data-download]').forEach((link) => {
                 link.addEventListener('click', async (event) => {
+                    event.preventDefault();
                     const url = link.getAttribute('href');
+                    const assetName = link.dataset.asset || '';
+
                     try {
-                        const res = await fetch(url, { method: 'HEAD' });
-                        if (!res.ok) {
-                            event.preventDefault();
-                            toastMsg.textContent = 'O instalador ainda está sendo publicado pelo pipeline de compilação. Tente novamente em instantes ou gere o artefato no GitHub Actions.';
-                            toast.classList.add('show');
-                            setTimeout(() => toast.classList.remove('show'), 6000);
+                        const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+                        const ct = (res.headers.get('content-type') || '').toLowerCase();
+                        if (res.ok && !ct.includes('text/html')) {
+                            window.location.assign(url);
+                            return;
                         }
                     } catch (_) {
-                        // Permite comportamento padrão do navegador se HEAD falhar localmente
+                        // Continua para o fallback oficial no GitHub Releases
                     }
+
+                    if (assetName) {
+                        try {
+                            const ghRes = await fetch('https://api.github.com/repos/careduvie/zettiadesk/releases/latest', {
+                                headers: { Accept: 'application/vnd.github+json' },
+                                cache: 'no-store',
+                            });
+                            if (ghRes.ok) {
+                                const release = await ghRes.json();
+                                const found = (release.assets || []).find((a) => a.name === assetName);
+                                if (found && found.browser_download_url) {
+                                    window.location.assign(found.browser_download_url);
+                                    return;
+                                }
+                            }
+                        } catch (_) {
+                            // Exibe aviso amigável abaixo
+                        }
+                    }
+
+                    showNotice('Compilação oficial em andamento na nuvem (GitHub Actions). Os instaladores Windows (.exe) e Linux (.deb) levam cerca de 45 minutos no primeiro build e ficarão disponíveis automaticamente aqui assim que finalizarem.');
                 });
             });
         });

@@ -20,6 +20,7 @@ env:
   LLVM_VERSION: "15.0.6"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   ZETTIA_APP_NAME: "ZettiaDesk"
+  UPSTREAM_TAG: ${{ inputs.rustdesk_tag || '1.5.5' }}
 
 jobs:
   prepare-source-and-bridge:
@@ -31,11 +32,11 @@ jobs:
         with:
           path: zettiadesk
 
-      - name: Checkout RustDesk Upstream (${{ inputs.rustdesk_tag }})
+      - name: Checkout RustDesk Upstream
         uses: actions/checkout@v4
         with:
           repository: rustdesk/rustdesk
-          ref: ${{ inputs.rustdesk_tag }}
+          ref: ${{ env.UPSTREAM_TAG }}
           submodules: recursive
           path: rustdesk
 
@@ -103,12 +104,6 @@ jobs:
             rustdesk/flutter/macos/Runner/bridge_generated.h
             rustdesk/flutter/ios/Runner/bridge_generated.h
 
-      - name: Publicar Árvore Customizada para Jobs de Compilação
-        uses: actions/upload-artifact@v4
-        with:
-          name: zettiadesk-patched-src
-          path: rustdesk
-
   build-topmost-window:
     name: Compilar WindowInjection.dll (Windows x64)
     runs-on: windows-2022
@@ -141,17 +136,32 @@ jobs:
       VCPKG_ROOT: C:\vcpkg
       VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
     steps:
-      - name: Baixar Árvore Customizada
-        uses: actions/download-artifact@v4
+      - name: Checkout ZettiaDesk
+        uses: actions/checkout@v4
         with:
-          name: zettiadesk-patched-src
+          path: zettiadesk
+
+      - name: Checkout RustDesk Upstream
+        uses: actions/checkout@v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ env.UPSTREAM_TAG }}
+          submodules: recursive
           path: rustdesk
 
-      - name: Restaurar Bridge FFI
+      - name: Aplicar Customização White-Label ZettiaDesk
+        shell: pwsh
+        run: |
+          python zettiadesk/client-customizer/apply_zettiadesk_branding.py `
+            --rustdesk-dir rustdesk `
+            --assets-dir zettiadesk/client-customizer/assets `
+            --app-name "$env:ZETTIA_APP_NAME"
+
+      - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
         with:
           name: zettiadesk-bridge
-          path: .
+          path: rustdesk
 
       - name: Baixar WindowInjection.dll
         uses: actions/download-artifact@v4
@@ -274,28 +284,47 @@ jobs:
     env:
       VCPKG_ROOT: /opt/artifacts/vcpkg
     steps:
-      - name: Liberar Espaço em Disco
+      - name: Liberar Espaço em Disco e Instalar Dependências Linux
         run: |
           sudo rm -rf /opt/ghc /usr/local/lib/android /usr/share/dotnet
           sudo apt-get update -y
           sudo apt-get install -y \
             clang cmake curl gcc git g++ libayatana-appindicator3-dev libasound2-dev \
-            libclang-dev libdbus-1-dev libglib2.0-dev libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev libgtk-3-dev liblzma-dev libpulse-dev \
-            libva-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libxdo-dev libxfixes-dev nasm ninja-build pkg-config patchelf
+            libcap-dev libclang-dev libdbus-1-dev libdrm-dev libegl-dev libgbm-dev \
+            libgles2-mesa-dev libglib2.0-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev libgtk-3-dev liblzma-dev libpam0g-dev \
+            libpulse-dev libseccomp-dev libva-dev libxcb-randr0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libxdo-dev libxfixes-dev meson nasm ninja-build \
+            patchelf pkg-config python3-pip
+          python3 -m pip install --user "cmake==4.3.0"
+          user_base="$(python3 -m site --user-base)"
+          echo "${user_base}/bin" >> "${GITHUB_PATH}"
 
-      - name: Baixar Árvore Customizada
-        uses: actions/download-artifact@v4
+      - name: Checkout ZettiaDesk
+        uses: actions/checkout@v4
         with:
-          name: zettiadesk-patched-src
+          path: zettiadesk
+
+      - name: Checkout RustDesk Upstream
+        uses: actions/checkout@v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ env.UPSTREAM_TAG }}
+          submodules: recursive
           path: rustdesk
 
-      - name: Restaurar Bridge FFI
+      - name: Aplicar Customização White-Label ZettiaDesk
+        run: |
+          python3 zettiadesk/client-customizer/apply_zettiadesk_branding.py \
+            --rustdesk-dir rustdesk \
+            --assets-dir zettiadesk/client-customizer/assets \
+            --app-name "$ZETTIA_APP_NAME"
+
+      - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
         with:
           name: zettiadesk-bridge
-          path: .
+          path: rustdesk
 
       - name: Instalar Rust e Flutter
         uses: dtolnay/rust-toolchain@v1
@@ -309,6 +338,15 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+
+      - name: Aplicar Patch Dropdown Flutter 3.24 (Linux)
+        working-directory: rustdesk
+        run: |
+          FLUTTER_DIR="$(dirname "$(dirname "$(which flutter)")")"
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_DIR"
+          pushd "$FLUTTER_DIR"
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          popd
 
       - name: Configurar vcpkg e Dependências
         uses: lukka/run-vcpkg@v11
@@ -350,3 +388,40 @@ jobs:
           name: ZettiaDesk-Linux-x64
           path: dist/ZettiaDesk-x86_64.deb
           if-no-files-found: error
+
+  publish-release:
+    name: Publicar GitHub Release Oficial (latest)
+    needs: [prepare-source-and-bridge, build-windows-portable-x64, build-linux-x64]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout ZettiaDesk
+        uses: actions/checkout@v4
+
+      - name: Baixar Artefatos Compilados e Código AGPL-3.0
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Agrupar Arquivos para Release
+        run: |
+          mkdir -p release-files
+          cp release-artifacts/ZettiaDesk-Portable-x64/ZettiaDesk-Portable-x64.exe release-files/
+          cp release-artifacts/ZettiaDesk-Linux-x64/ZettiaDesk-x86_64.deb release-files/
+          cp release-artifacts/ZettiaDesk-Source-AGPLv3/ZettiaDesk-Source-AGPLv3.tar.gz release-files/
+          ls -lh release-files/
+
+      - name: Publicar ou Atualizar Release v${{ env.UPSTREAM_TAG }}-zettiadesk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${UPSTREAM_TAG}-zettiadesk"
+          NOTES="Build oficial do ZettiaDesk baseado no RustDesk ${UPSTREAM_TAG} sob GNU AGPL-3.0. Inclui executável portátil Windows (.exe), pacote Linux (.deb) e código-fonte correspondente (.tar.gz)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+            gh release edit "$TAG" --latest --notes "$NOTES"
+          else
+            gh release create "$TAG" release-files/* \
+              --title "ZettiaDesk ${TAG}" \
+              --notes "$NOTES" \
+              --latest
+          fi

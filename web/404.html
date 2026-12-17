@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZettiaDesk | Instalador em Compilação</title>
+    <link rel="icon" type="image/png" href="/assets/logo.png">
+    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+</head>
+<body>
+    <div class="bg-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+    </div>
+
+    <nav>
+        <a href="/" class="logo">
+            <img src="/assets/logo.png" alt="ZettiaDesk Logo">
+            <span>ZettiaDesk</span>
+            <span class="logo-badge">P2P E2E</span>
+        </a>
+        <div class="nav-links">
+            <a href="/" class="btn btn-secondary btn-sm">
+                <i class="bi bi-arrow-left"></i> Voltar ao Início
+            </a>
+        </div>
+    </nav>
+
+    <main class="section" style="min-height: 70vh; display: flex; align-items: center; justify-content: center;">
+        <div class="card card-featured" style="max-width: 640px; width: 100%; padding: 2.25rem;">
+            <div>
+                <div class="card-top">
+                    <div class="card-icon"><i class="bi bi-cloud-arrow-down"></i></div>
+                    <span class="badge badge-active" id="status-badge">Verificando Release</span>
+                </div>
+                <h1 id="page-title" style="font-size: 1.85rem; margin: 1rem 0 0.75rem;">Buscando instalador oficial...</h1>
+                <p id="page-desc" style="color: var(--text-muted); margin-bottom: 1.5rem;">
+                    Verificando se o artefato solicitado já foi finalizado pelo pipeline do GitHub Actions.
+                </p>
+            </div>
+            <div class="cta-group" style="margin-bottom: 0;">
+                <a href="https://github.com/careduvie/zettiadesk/actions" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+                    <i class="bi bi-github"></i> Acompanhar Build ao Vivo
+                </a>
+                <a href="/" class="btn btn-secondary btn-sm">
+                    <i class="bi bi-house"></i> Página Inicial
+                </a>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const knownAssets = [
+                'ZettiaDesk-Portable-x64.exe',
+                'ZettiaDesk-x86_64.deb',
+                'ZettiaDesk-Source-AGPLv3.tar.gz',
+            ];
+            const fileName = window.location.pathname.split('/').pop() || '';
+            const badge = document.getElementById('status-badge');
+            const title = document.getElementById('page-title');
+            const desc = document.getElementById('page-desc');
+
+            if (knownAssets.includes(fileName)) {
+                try {
+                    const res = await fetch('https://api.github.com/repos/careduvie/zettiadesk/releases/latest', {
+                        headers: { Accept: 'application/vnd.github+json' },
+                        cache: 'no-store',
+                    });
+                    if (res.ok) {
+                        const release = await res.json();
+                        const found = (release.assets || []).find((a) => a.name === fileName);
+                        if (found && found.browser_download_url) {
+                            badge.textContent = 'Download Pronto';
+                            title.textContent = 'Iniciando download oficial...';
+                            desc.textContent = `Redirecionando automaticamente para o pacote verificado ${fileName}.`;
+                            window.location.assign(found.browser_download_url);
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Cai para a mensagem amigável abaixo
+                }
+
+                badge.textContent = 'Build em Andamento';
+                title.textContent = 'Instalador em compilação na nuvem';
+                desc.textContent = `O arquivo ${fileName} ainda está sendo compilado nos servidores do GitHub Actions (cerca de 45 min no primeiro build). Assim que concluir, o download funcionará automaticamente por este link.`;
+            } else {
+                badge.textContent = '404';
+                title.textContent = 'Página não encontrada';
+                desc.textContent = 'O endereço acessado não existe em desk.zettia.com.br. Utilize os botões abaixo para voltar à página de downloads.';
+            }
+        });
+    </script>
+</body>
+</html>
