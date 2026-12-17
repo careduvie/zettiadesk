@@ -44,7 +44,7 @@
                     Sem instalação administrativa, sem menus confusos e com criptografia ponta a ponta nativa.
                 </p>
                 <div class="cta-group">
-                    <a id="primary-download-btn" href="downloads/ZettiaDesk-Portable-x64.exe" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary">
+                    <a id="primary-download-btn" href="downloads/ZettiaDesk-Portable-x64.exe?v=1.5.5-2" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary">
                         <i class="bi bi-windows"></i>
                         <span id="primary-download-label">Baixar para Windows (.exe Portátil)</span>
                     </a>
@@ -122,7 +122,7 @@
                         <p>Executável único portátil (.exe 64-bit). Roda nativamente com dois cliques sem instalar nada e sem pedir senha de Administrador.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-Portable-x64.exe" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary btn-sm">
+                        <a href="downloads/ZettiaDesk-Portable-x64.exe?v=1.5.5-2" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary btn-sm">
                             <i class="bi bi-download"></i> Baixar .exe Portátil
                         </a>
                     </div>
@@ -138,10 +138,10 @@
                         <p>Para Debian, Ubuntu e Linux Mint: use o <strong>.AppImage portátil</strong> para rodar sem instalar nada (ou escolha o <strong>.deb</strong> caso prefira instalar).</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/ZettiaDesk-x86_64.AppImage" data-download data-asset="ZettiaDesk-x86_64.AppImage" class="btn btn-primary btn-sm">
+                        <a href="downloads/ZettiaDesk-x86_64.AppImage?v=1.5.5-2" data-download data-asset="ZettiaDesk-x86_64.AppImage" class="btn btn-primary btn-sm">
                             <i class="bi bi-lightning-charge"></i> Baixar .AppImage Portátil
                         </a>
-                        <a href="downloads/ZettiaDesk-x86_64.deb" data-download data-asset="ZettiaDesk-x86_64.deb" class="btn btn-secondary btn-sm">
+                        <a href="downloads/ZettiaDesk-x86_64.deb?v=1.5.5-2" data-download data-asset="ZettiaDesk-x86_64.deb" class="btn btn-secondary btn-sm">
                             <i class="bi bi-box-seam"></i> Opção Instalável (.deb)
                         </a>
                     </div>
@@ -242,7 +242,7 @@
             &nbsp;•&nbsp;
             <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">Licença Integral (AGPL-3.0)</a>
             &nbsp;•&nbsp;
-            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
+            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz?v=1.5.5-2" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
         </p>
     </div>
 
@@ -263,7 +263,7 @@
 
             if (ua.includes('linux') && !ua.includes('android')) {
                 osLabel.textContent = 'Linux (x86_64)';
-                primaryBtn.href = 'downloads/ZettiaDesk-x86_64.AppImage';
+                primaryBtn.href = 'downloads/ZettiaDesk-x86_64.AppImage?v=1.5.5-2';
                 primaryBtn.dataset.asset = 'ZettiaDesk-x86_64.AppImage';
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
                 primaryLabel.textContent = 'Baixar para Linux (.AppImage Portátil)';
@@ -291,12 +291,14 @@
                     event.preventDefault();
                     const url = link.getAttribute('href');
                     const assetName = link.dataset.asset || '';
+                    const freshUrl = new URL(url, window.location.href);
+                    freshUrl.searchParams.set('t', String(Date.now()));
 
                     try {
-                        const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+                        const res = await fetch(freshUrl.toString(), { method: 'HEAD', cache: 'no-store' });
                         const ct = (res.headers.get('content-type') || '').toLowerCase();
                         if (res.ok && !ct.includes('text/html')) {
-                            window.location.assign(url);
+                            window.location.assign(freshUrl.toString());
                             return;
                         }
                     } catch (_) {

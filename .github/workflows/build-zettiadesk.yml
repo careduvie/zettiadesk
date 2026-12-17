@@ -427,6 +427,7 @@ jobs:
           sudo chown "$USER:$USER" "$APPIMAGE_FILE"
           chmod +x "$APPIMAGE_FILE"
           cp "$APPIMAGE_FILE" ../../dist/ZettiaDesk-x86_64.AppImage
+          sudo rm -rf AppDir appimage-build
           popd
 
       - name: Publicar Artefatos Linux (.AppImage e .deb)
