@@ -277,10 +277,10 @@ jobs:
           if-no-files-found: error
 
   build-linux-x64:
-    name: Build Linux Desktop (.deb x64)
+    name: Build Linux Desktop (.AppImage & .deb x64)
     needs: [prepare-source-and-bridge]
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     env:
       VCPKG_ROOT: /opt/artifacts/vcpkg
     steps:
@@ -382,11 +382,31 @@ jobs:
           DEB_FILE="$(ls -1 rustdesk*.deb | head -n 1)"
           cp "$DEB_FILE" ../dist/ZettiaDesk-x86_64.deb
 
-      - name: Publicar ZettiaDesk-x86_64.deb
+      - name: Empacotar Executável Portátil Linux (.AppImage)
+        working-directory: rustdesk
+        run: |
+          cp ../dist/ZettiaDesk-x86_64.deb appimage/rustdesk.deb
+          sudo apt-get update -y
+          sudo apt-get install -y libarchive-tools libfuse2 squashfs-tools desktop-file-utils zsync appstream
+          sudo pip3 install "setuptools_scm<10"
+          sudo pip3 install git+https://github.com/rustdesk-org/appimage-builder.git@4ea36c95c6f3e29ff3c35807c1651ba353302f21
+          pushd appimage
+          chmod +x ./build-apprun.sh
+          ./build-apprun.sh x86_64
+          sudo appimage-builder --skip-tests --recipe ./AppImageBuilder-x86_64.yml
+          APPIMAGE_FILE="$(ls -1 *.AppImage | head -n 1)"
+          sudo chown "$USER:$USER" "$APPIMAGE_FILE"
+          chmod +x "$APPIMAGE_FILE"
+          cp "$APPIMAGE_FILE" ../../dist/ZettiaDesk-x86_64.AppImage
+          popd
+
+      - name: Publicar Artefatos Linux (.AppImage e .deb)
         uses: actions/upload-artifact@v4
         with:
           name: ZettiaDesk-Linux-x64
-          path: dist/ZettiaDesk-x86_64.deb
+          path: |
+            dist/ZettiaDesk-x86_64.AppImage
+            dist/ZettiaDesk-x86_64.deb
           if-no-files-found: error
 
   publish-release:
@@ -406,6 +426,7 @@ jobs:
         run: |
           mkdir -p release-files
           cp release-artifacts/ZettiaDesk-Portable-x64/ZettiaDesk-Portable-x64.exe release-files/
+          cp release-artifacts/ZettiaDesk-Linux-x64/ZettiaDesk-x86_64.AppImage release-files/
           cp release-artifacts/ZettiaDesk-Linux-x64/ZettiaDesk-x86_64.deb release-files/
           cp release-artifacts/ZettiaDesk-Source-AGPLv3/ZettiaDesk-Source-AGPLv3.tar.gz release-files/
           ls -lh release-files/
@@ -415,7 +436,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${UPSTREAM_TAG}-zettiadesk"
-          NOTES="Build oficial do ZettiaDesk baseado no RustDesk ${UPSTREAM_TAG} sob GNU AGPL-3.0. Inclui executável portátil Windows (.exe), pacote Linux (.deb) e código-fonte correspondente (.tar.gz)."
+          NOTES="Build oficial do ZettiaDesk baseado no RustDesk ${UPSTREAM_TAG} sob GNU AGPL-3.0. Inclui executável portátil Windows (.exe sem instalação), executável portátil Linux (.AppImage sem instalação), pacote instalável (.deb) e código-fonte correspondente (.tar.gz)."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-files/* --clobber
             gh release edit "$TAG" --latest --notes "$NOTES"

@@ -118,8 +118,8 @@
                             <div class="card-icon"><i class="bi bi-windows"></i></div>
                             <span class="badge badge-active">Disponível MVP</span>
                         </div>
-                        <h3>Windows 10 / 11</h3>
-                        <p>Executável único portátil (.exe x64). Roda com dois cliques sem precisar instalar ou pedir senha de Administrador.</p>
+                        <h3>Windows 7 SP1 ao 11 (x64)</h3>
+                        <p>Executável único portátil (.exe 64-bit). Roda nativamente com dois cliques sem instalar nada e sem pedir senha de Administrador.</p>
                     </div>
                     <div class="card-actions">
                         <a href="downloads/ZettiaDesk-Portable-x64.exe" data-download data-asset="ZettiaDesk-Portable-x64.exe" class="btn btn-primary btn-sm">
@@ -134,12 +134,15 @@
                             <div class="card-icon"><i class="bi bi-ubuntu"></i></div>
                             <span class="badge badge-active">Disponível MVP</span>
                         </div>
-                        <h3>Linux Desktop</h3>
-                        <p>Compatível com Linux Mint, Ubuntu e Debian (x86_64). Recomendado em sessão X11 para controle direto sem popups.</p>
+                        <h3>Linux Desktop (x64)</h3>
+                        <p>Para Debian, Ubuntu e Linux Mint: use o <strong>.AppImage portátil</strong> para rodar sem instalar nada (ou escolha o <strong>.deb</strong> caso prefira instalar).</p>
                     </div>
                     <div class="card-actions">
+                        <a href="downloads/ZettiaDesk-x86_64.AppImage" data-download data-asset="ZettiaDesk-x86_64.AppImage" class="btn btn-primary btn-sm">
+                            <i class="bi bi-lightning-charge"></i> Baixar .AppImage Portátil
+                        </a>
                         <a href="downloads/ZettiaDesk-x86_64.deb" data-download data-asset="ZettiaDesk-x86_64.deb" class="btn btn-secondary btn-sm">
-                            <i class="bi bi-box-seam"></i> Baixar Pacote .deb
+                            <i class="bi bi-box-seam"></i> Opção Instalável (.deb)
                         </a>
                     </div>
                 </article>
@@ -260,10 +263,10 @@
 
             if (ua.includes('linux') && !ua.includes('android')) {
                 osLabel.textContent = 'Linux (x86_64)';
-                primaryBtn.href = 'downloads/ZettiaDesk-x86_64.deb';
-                primaryBtn.dataset.asset = 'ZettiaDesk-x86_64.deb';
+                primaryBtn.href = 'downloads/ZettiaDesk-x86_64.AppImage';
+                primaryBtn.dataset.asset = 'ZettiaDesk-x86_64.AppImage';
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
-                primaryLabel.textContent = 'Baixar para Linux (.deb x64)';
+                primaryLabel.textContent = 'Baixar para Linux (.AppImage Portátil)';
             } else if (ua.includes('android')) {
                 osLabel.textContent = 'Android (Fase 2 em breve)';
             } else if (ua.includes('mac')) {

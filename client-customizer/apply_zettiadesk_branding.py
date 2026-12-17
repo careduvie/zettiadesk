@@ -311,6 +311,7 @@ def patch_windows_branding_and_icons(
         svg_targets = [
             rustdesk_dir / "flutter/assets/icon.svg",
             rustdesk_dir / "res/icon.svg",
+            rustdesk_dir / "res/scalable.svg",
         ]
         for target in svg_targets:
             if target.parent.is_dir():
