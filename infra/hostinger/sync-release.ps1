@@ -28,7 +28,7 @@ foreach ($Old in $ObsoleteAssets) {
 
 Write-Host "[Sync] Baixando artefatos da release '$Tag' de $Repo..." -ForegroundColor Cyan
 if ($Tag -eq "latest") {
-    gh release download -R $Repo --dir $DownloadsDir --clobber
+    gh release download -R $Repo --pattern "*" --dir $DownloadsDir --clobber
 } else {
     gh release download $Tag -R $Repo --dir $DownloadsDir --clobber
 }
