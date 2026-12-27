@@ -89,6 +89,43 @@ android {
     </application>
 </manifest>
 """,
+    "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt": """package com.carriez.flutter_hbb
+
+const val DEFAULT_NOTIFY_TITLE = "RustDesk"
+class MainService {
+    private fun initNotification() {
+        val channelId = "RustDesk"
+        val channelName = "RustDesk Service"
+        val description = "RustDesk Service Channel"
+    }
+}
+""",
+    "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt": """package com.carriez.flutter_hbb
+
+class BootReceiver {
+    fun onReceive() {
+            Toast.makeText(context, "RustDesk is Open", Toast.LENGTH_LONG).show()
+    }
+}
+""",
+    "flutter/android/app/src/main/res/values/strings.xml": """<resources>
+    <string name="app_name">RustDesk</string>
+    <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when RustDesk screen sharing is established</string>
+    <string name="foreground_service_special_use_subtype">Keeps the RustDesk remote desktop host available for authorized unattended connections.</string>
+</resources>
+""",
+    "src/lang/pt_BR.rs": """lazy_static::lazy_static! {
+pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+    [
+        ("connecting_status", "Conectando à rede do RustDesk..."),
+        ("android_input_permission_tip1", "Para que um dispositivo remoto controle seu dispositivo Android via mouse ou toque, você precisa permitir que o RustDesk use o serviço \\"Acessibilidade\\"."),
+        ("android_input_permission_tip2", "Por favor vá para a próxima página de configuração do sistema, encontre e entre [Serviços Instalados], HABILITE o serviço [RustDesk Input]."),
+        ("Keep RustDesk background service", "Manter o serviço do RustDesk executando em segundo plano"),
+        ("Show RustDesk", "Exibir RustDesk"),
+        ("doc_mac_permission", "https://rustdesk.com/docs/en/client/mac/#enable-permissions"),
+    ].iter().cloned().collect();
+}
+""",
     "flutter/lib/mobile/pages/settings_page.dart": """
 import 'package:flutter/material.dart';
 
@@ -445,7 +482,32 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("Receber acesso pelo PC", mob_conn)
         self.assertIn("Gerar ID", mob_conn)
         self.assertIn("ID deste aparelho (acesso pelo PC)", mob_conn)
+        self.assertIn("Ativar controle", mob_conn)
+        self.assertIn("showZettiaAccessibilityDisclosure", mob_conn)
+        self.assertIn("sm.toggleInput()", mob_conn)
         self.assertNotIn("_buildUpdateUI", mob_conn)
+
+        main_srv = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt").read_text(encoding="utf-8")
+        self.assertIn("package com.carriez.flutter_hbb", main_srv)
+        self.assertIn('DEFAULT_NOTIFY_TITLE = "ZettiaDesk"', main_srv)
+        self.assertIn('Serviço ZettiaDesk', main_srv)
+        self.assertIn('Canal do serviço ZettiaDesk', main_srv)
+        self.assertNotIn('"RustDesk"', main_srv)
+
+        boot_rec = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt").read_text(encoding="utf-8")
+        self.assertIn("ZettiaDesk está ativo", boot_rec)
+        self.assertNotIn("RustDesk is Open", boot_rec)
+
+        strings_txt = (self.root / "flutter/android/app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
+        ET.fromstring(strings_txt)
+        self.assertIn("<string name=\"app_name\">ZettiaDesk</string>", strings_txt)
+        self.assertNotIn("RustDesk", strings_txt)
+
+        pt_br = (self.root / "src/lang/pt_BR.rs").read_text(encoding="utf-8")
+        self.assertIn('("Show RustDesk", "Exibir ZettiaDesk")', pt_br)
+        self.assertIn('("Keep RustDesk background service", "Manter o serviço do ZettiaDesk executando em segundo plano")', pt_br)
+        self.assertIn("[ZettiaDesk Controle Remoto]", pt_br)
+        self.assertIn("https://rustdesk.com/docs/en/client/mac/#enable-permissions", pt_br)
 
         win_cmake = (self.root / "flutter/windows/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('project(zettiadesk LANGUAGES CXX)', win_cmake)

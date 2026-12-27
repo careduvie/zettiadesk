@@ -896,6 +896,13 @@ Future<bool> showZettiaAccessibilityDisclosure(BuildContext context) async {
               '• Você pode revogar essa permissão a qualquer momento em Configurações → Acessibilidade.',
               style: TextStyle(fontSize: 12),
             ),
+            SizedBox(height: 10),
+            Text(
+              'Como ativar:\n'
+              '1. Em Acessibilidade → Apps instalados, ative "ZettiaDesk Controle Remoto".\n'
+              '2. No Android 13+, se o botão estiver bloqueado, abra Informações do App ZettiaDesk → menu ⋮ → "Permitir configurações restritas".',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+            ),
           ],
         ),
       ),

@@ -1052,7 +1052,92 @@ def patch_android_branding_and_icons(
     )
     _write_text(res_dir / "mipmap-anydpi-v26/ic_launcher.xml", adaptive_xml)
     _write_text(res_dir / "mipmap-anydpi-v26/ic_launcher_round.xml", adaptive_xml)
-    logger.info("Identidade Android (applicationId br.com.zettia.%s, labels e ícones adaptativos) aplicada.", app_slug)
+
+    main_service_path = rustdesk_dir / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt"
+    if main_service_path.is_file():
+        ms_txt = _read_text(main_service_path)
+        if ZETTIA_BRAND_MARKER not in ms_txt:
+            ms_txt = _replace_once(
+                ms_txt,
+                r'const val DEFAULT_NOTIFY_TITLE = "RustDesk"',
+                f'{ZETTIA_BRAND_MARKER}\nconst val DEFAULT_NOTIFY_TITLE = "{app_name}"',
+                "AndroidMainService.notifyTitle",
+            )
+            ms_txt = _replace_once(
+                ms_txt,
+                r'val channelId = "RustDesk"',
+                f'val channelId = "{app_name}"',
+                "AndroidMainService.channelId",
+            )
+            ms_txt = _replace_once(
+                ms_txt,
+                r'val channelName = "RustDesk Service"',
+                f'val channelName = "Serviço {app_name}"',
+                "AndroidMainService.channelName",
+            )
+            ms_txt = _replace_once(
+                ms_txt,
+                r'description = "RustDesk Service Channel"',
+                f'description = "Canal do serviço {app_name}"',
+                "AndroidMainService.channelDescription",
+            )
+            _write_text(main_service_path, ms_txt)
+
+    boot_receiver_path = rustdesk_dir / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt"
+    if boot_receiver_path.is_file():
+        br_txt = _read_text(boot_receiver_path)
+        if ZETTIA_BRAND_MARKER not in br_txt:
+            br_txt = _replace_once(
+                br_txt,
+                r'Toast\.makeText\(context,\s*"RustDesk is Open",\s*Toast\.LENGTH_LONG\)\.show\(\)',
+                f'{ZETTIA_BRAND_MARKER}\n            Toast.makeText(context, "{app_name} está ativo", Toast.LENGTH_LONG).show()',
+                "AndroidBootReceiver.toast",
+            )
+            _write_text(boot_receiver_path, br_txt)
+
+    strings_xml_path = rustdesk_dir / "flutter/android/app/src/main/res/values/strings.xml"
+    if strings_xml_path.is_file():
+        sx_txt = _read_text(strings_xml_path).lstrip("\ufeff")
+        if "Zettiadesk-Applied" not in sx_txt:
+            sx_txt = _replace_once(
+                sx_txt,
+                r'<string name="app_name">RustDesk</string>',
+                f'<string name="app_name">{app_name}</string>',
+                "AndroidStrings.appName",
+            )
+            sx_txt = _replace_once(
+                sx_txt,
+                r'<string name="accessibility_service_description">[^<]*</string>',
+                f'<string name="accessibility_service_description">Permite que um técnico autorizado controle seu celular por toque e digitação durante uma sessão de suporte remoto do {app_name}.</string>',
+                "AndroidStrings.accessibilityDesc",
+            )
+            sx_txt = _replace_once(
+                sx_txt,
+                r'<string name="foreground_service_special_use_subtype">[^<]*</string>',
+                f'<string name="foreground_service_special_use_subtype">Mantém o serviço de acesso remoto {app_name} disponível para conexões autorizadas e notificações em primeiro plano.</string>',
+                "AndroidStrings.fgsSubtype",
+            )
+            if re.match(r"^\s*<\?xml[^?]*\?>", sx_txt):
+                sx_txt = _replace_once(
+                    sx_txt.lstrip(),
+                    r"(<\?xml[^?]*\?>\s*\r?\n?)",
+                    r"\1<!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n",
+                    "AndroidStrings.xmlProlog",
+                )
+            else:
+                sx_txt = _replace_once(
+                    sx_txt,
+                    r"(<resources[^>]*>\s*\r?\n?)",
+                    r"\1    <!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n",
+                    "AndroidStrings.resourcesMarker",
+                )
+            try:
+                ET.fromstring(sx_txt)
+            except ET.ParseError as exc:
+                raise BrandingError(f"strings.xml inválido após customização: {exc}") from exc
+            _write_text(strings_xml_path, sx_txt)
+
+    logger.info("Identidade Android (applicationId br.com.zettia.%s, notificações, strings e ícones adaptativos) aplicada.", app_slug)
 
 
 def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
@@ -1204,6 +1289,10 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 mc_txt,
                 "import 'package:flutter/services.dart';",
             )
+            mc_txt = _insert_import_once(
+                mc_txt,
+                "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+            )
             id_card_block = (
                 f"          {ZETTIA_BRAND_MARKER}\n"
                 "          if (isAndroid)\n"
@@ -1221,36 +1310,75 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 "                    border: Border.all(color: const Color(0x5510B981)),\n"
                 "                  ),\n"
                 "                  child: sm.isStart\n"
-                "                      ? Row(\n"
+                "                      ? Column(\n"
+                "                          mainAxisSize: MainAxisSize.min,\n"
                 "                          children: [\n"
-                "                            const Icon(Icons.smartphone, color: Color(0xFF10B981)),\n"
-                "                            const SizedBox(width: 10),\n"
-                "                            Expanded(\n"
-                "                              child: Column(\n"
-                "                                crossAxisAlignment: CrossAxisAlignment.start,\n"
-                "                                children: [\n"
-                "                                  const Text(\n"
-                "                                    'ID deste aparelho (acesso pelo PC)',\n"
-                "                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),\n"
+                "                            Row(\n"
+                "                              children: [\n"
+                "                                const Icon(Icons.smartphone, color: Color(0xFF10B981)),\n"
+                "                                const SizedBox(width: 10),\n"
+                "                                Expanded(\n"
+                "                                  child: Column(\n"
+                "                                    crossAxisAlignment: CrossAxisAlignment.start,\n"
+                "                                    children: [\n"
+                "                                      const Text(\n"
+                "                                        'ID deste aparelho (acesso pelo PC)',\n"
+                "                                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),\n"
+                "                                      ),\n"
+                "                                      const SizedBox(height: 2),\n"
+                "                                      Text(\n"
+                "                                        idTxt.isEmpty ? 'Gerando...' : idTxt,\n"
+                "                                        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),\n"
+                "                                      ),\n"
+                "                                    ],\n"
                 "                                  ),\n"
-                "                                  const SizedBox(height: 2),\n"
-                "                                  Text(\n"
-                "                                    idTxt.isEmpty ? 'Gerando...' : idTxt,\n"
-                "                                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),\n"
+                "                                ),\n"
+                "                                IconButton(\n"
+                "                                  tooltip: 'Copiar ID',\n"
+                "                                  icon: const Icon(Icons.copy_outlined),\n"
+                "                                  onPressed: idTxt.isEmpty\n"
+                "                                      ? null\n"
+                "                                      : () {\n"
+                "                                          Clipboard.setData(ClipboardData(text: idTxt));\n"
+                "                                          showToast(translate('Copied'));\n"
+                "                                        },\n"
+                "                                ),\n"
+                "                              ],\n"
+                "                            ),\n"
+                "                            const Divider(height: 16),\n"
+                "                            sm.inputOk\n"
+                "                                ? const Row(\n"
+                "                                    children: [\n"
+                "                                      Icon(Icons.touch_app, size: 18, color: Color(0xFF10B981)),\n"
+                "                                      SizedBox(width: 8),\n"
+                "                                      Expanded(\n"
+                "                                        child: Text(\n"
+                "                                          'Controle por toque ativo (PC pode manipular)',\n"
+                "                                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF10B981)),\n"
+                "                                        ),\n"
+                "                                      ),\n"
+                "                                    ],\n"
+                "                                  )\n"
+                "                                : Row(\n"
+                "                                    children: [\n"
+                "                                      const Icon(Icons.touch_app_outlined, size: 18, color: Colors.amber),\n"
+                "                                      const SizedBox(width: 8),\n"
+                "                                      const Expanded(\n"
+                "                                        child: Text(\n"
+                "                                          'Somente visualização — ative para o PC manipular',\n"
+                "                                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),\n"
+                "                                        ),\n"
+                "                                      ),\n"
+                "                                      const SizedBox(width: 8),\n"
+                "                                      ElevatedButton(\n"
+                "                                        onPressed: () async {\n"
+                "                                          final ok = await showZettiaAccessibilityDisclosure(context);\n"
+                "                                          if (ok) sm.toggleInput();\n"
+                "                                        },\n"
+                "                                        child: const Text('Ativar controle'),\n"
+                "                                      ),\n"
+                "                                    ],\n"
                 "                                  ),\n"
-                "                                ],\n"
-                "                              ),\n"
-                "                            ),\n"
-                "                            IconButton(\n"
-                "                              tooltip: 'Copiar ID',\n"
-                "                              icon: const Icon(Icons.copy_outlined),\n"
-                "                              onPressed: idTxt.isEmpty\n"
-                "                                  ? null\n"
-                "                                  : () {\n"
-                "                                      Clipboard.setData(ClipboardData(text: idTxt));\n"
-                "                                      showToast(translate('Copied'));\n"
-                "                                    },\n"
-                "                            ),\n"
                 "                          ],\n"
                 "                        )\n"
                 "                      : Row(\n"
@@ -1297,6 +1425,44 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             logger.info("Card 'Gerar ID' / ID do aparelho aplicado em mobile/pages/connection_page.dart.")
 
 
+def patch_rust_translations(rustdesk_dir: Path, app_name: str) -> None:
+    """Substitui o nome visível 'RustDesk' apenas nos valores traduzidos em src/lang/*.rs (preserva chaves e URLs)."""
+    lang_dir = rustdesk_dir / "src/lang"
+    if not lang_dir.is_dir():
+        return
+
+    entry_re = re.compile(r'^(\s*\("(?:[^"\\]|\\.)*",\s*")((?:[^"\\]|\\.)*)("\s*\),?\s*)$')
+    arquivos_alterados = 0
+    total_linhas = 0
+
+    for rs_file in sorted(lang_dir.glob("*.rs")):
+        if rs_file.name == "mod.rs":
+            continue
+        original = _read_text(rs_file)
+        linhas_novas: list[str] = []
+        alterou_arquivo = False
+
+        for line in original.splitlines(keepends=True):
+            newline = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+            raw = line[:-len(newline)] if newline else line
+            match = entry_re.match(raw)
+            if match:
+                prefix, value, suffix = match.groups()
+                if "http://" not in value and "https://" not in value and "RustDesk" in value:
+                    new_value = value.replace("RustDesk Input", f"{app_name} Controle Remoto").replace("RustDesk", app_name)
+                    if new_value != value:
+                        raw = f"{prefix}{new_value}{suffix}"
+                        alterou_arquivo = True
+                        total_linhas += 1
+            linhas_novas.append(raw + newline)
+
+        if alterou_arquivo:
+            _write_text(rs_file, "".join(arquivos := linhas_novas))
+            arquivos_alterados += 1
+
+    logger.info("Traduções src/lang/*.rs atualizadas (%d arquivo(s), %d texto(s)).", arquivos_alterados, total_linhas)
+
+
 def apply_all(
     rustdesk_dir: Path,
     assets_dir: Path,
@@ -1331,6 +1497,7 @@ def apply_all(
     patch_linux_branding_and_deb(rustdesk_dir, app_name)
     patch_android_branding_and_icons(rustdesk_dir, assets_dir, app_name)
     patch_mobile_flutter_ui(rustdesk_dir, app_name)
+    patch_rust_translations(rustdesk_dir, app_name)
 
 
 def main() -> None:
