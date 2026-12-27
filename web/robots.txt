@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://desk.zettia.com.br/sitemap.xml

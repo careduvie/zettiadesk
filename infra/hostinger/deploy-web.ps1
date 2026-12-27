@@ -69,6 +69,8 @@ scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no `
     "$WebDir\privacidade.html" `
     "$WebDir\style.css" `
     "$WebDir\.htaccess" `
+    "$WebDir\robots.txt" `
+    "$WebDir\sitemap.xml" `
     "$WebDir\LICENSE-AGPL-3.0.txt" `
     "${RemoteTarget}:${DestDir}/"
 

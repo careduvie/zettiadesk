@@ -2,14 +2,28 @@ Options -Indexes
 ErrorDocument 404 /404.html
 
 AddType application/vnd.debian.binary-package .deb
+AddType application/vnd.android.package-archive .apk
+AddType text/plain .txt
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
 
 <IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
 </IfModule>
 
-<FilesMatch "\.(exe|deb|gz)$">
+<FilesMatch "^\.|\.sql$|\.log$|\.md$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(exe|deb|apk|gz)$">
     Header set Content-Disposition "attachment"
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
