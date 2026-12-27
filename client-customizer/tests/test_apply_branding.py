@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CUSTOMIZER_DIR = Path(__file__).resolve().parents[1]
@@ -76,8 +77,7 @@ android {
     }
 }
 """,
-    "flutter/android/app/src/main/AndroidManifest.xml": """
-<?xml version="1.0" encoding="utf-8"?>
+    "flutter/android/app/src/main/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.carriez.flutter_hbb">
     <application android:label="RustDesk">
         <service android:name=".InputService" android:label="RustDesk Input" />
@@ -365,11 +365,17 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn('applicationId "br.com.zettia.zettiadesk"', gradle_txt)
 
         manifest_txt = (self.root / "flutter/android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertTrue(manifest_txt.startswith('<?xml version="1.0" encoding="utf-8"?>'))
+        ET.fromstring(manifest_txt)
         self.assertIn('android:label="ZettiaDesk"', manifest_txt)
         self.assertIn('android:label="ZettiaDesk Controle Remoto"', manifest_txt)
         self.assertIn('<data android:scheme="zettiadesk" />', manifest_txt)
         self.assertTrue((self.root / "flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png").is_file())
-        self.assertTrue((self.root / "flutter/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
+        colors_xml = self.root / "flutter/android/app/src/main/res/values/zettiadesk_colors.xml"
+        adaptive_xml = self.root / "flutter/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+        self.assertTrue(adaptive_xml.is_file())
+        ET.fromstring(colors_xml.read_text(encoding="utf-8"))
+        ET.fromstring(adaptive_xml.read_text(encoding="utf-8"))
 
         mob_settings = (self.root / "flutter/lib/mobile/pages/settings_page.dart").read_text(encoding="utf-8")
         self.assertIn("https://desk.zettia.com.br/", mob_settings)

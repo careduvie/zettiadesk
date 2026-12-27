@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import struct
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 DEFAULT_APP_NAME = "ZettiaDesk"
@@ -975,7 +976,20 @@ def patch_android_branding_and_icons(
             f'<data android:scheme="{app_slug}" />',
             "AndroidManifest.scheme",
         )
-        manifest_txt = f"<!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n{manifest_txt}"
+        manifest_txt = manifest_txt.lstrip("\ufeff")
+        if re.match(r"^\s*<\?xml[^?]*\?>", manifest_txt):
+            manifest_txt = _replace_once(
+                manifest_txt.lstrip(),
+                r"(<\?xml[^?]*\?>\s*\r?\n?)",
+                r"\1<!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n",
+                "AndroidManifest.xmlProlog",
+            )
+        else:
+            manifest_txt = f"<!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n{manifest_txt}"
+        try:
+            ET.fromstring(manifest_txt)
+        except ET.ParseError as exc:
+            raise BrandingError(f"AndroidManifest.xml inválido após customização: {exc}") from exc
         _write_text(manifest_path, manifest_txt)
 
     ico_src = assets_dir / "app_icon.ico"
