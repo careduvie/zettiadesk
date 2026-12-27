@@ -205,13 +205,98 @@ def patch_flutter_theme(common_dart_path: Path) -> None:
     logger.info("Paleta de cores Zettia (#10B981) aplicada em flutter/lib/common.dart.")
 
 
+def _insert_import_once(content: str, import_line: str) -> str:
+    if import_line in content:
+        return content
+    lines = content.splitlines(keepends=True)
+    last_import_idx = -1
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("import "):
+            last_import_idx = i
+    if last_import_idx >= 0:
+        lines.insert(last_import_idx + 1, f"{import_line}\n")
+        return "".join(lines)
+    return f"{import_line}\n{content}"
+
+
+def install_zettiadesk_flutter_module(rustdesk_dir: Path, license_api_url: str) -> None:
+    """Copia o módulo auxiliar aberto flutter/lib/zettiadesk/ e injeta ZETTIA_LICENSE_API_URL apenas em build."""
+    templates_dir = Path(__file__).resolve().parent / "flutter_templates"
+    if not templates_dir.is_dir():
+        raise BrandingError(f"Diretório de templates Flutter não encontrado: {templates_dir}")
+
+    target_dir = rustdesk_dir / "flutter/lib/zettiadesk"
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    url_limpa = license_api_url.strip().rstrip("/")
+    config_tpl = _read_text(templates_dir / "zettia_build_config.dart.tpl")
+    config_out = config_tpl.replace("__ZETTIA_LICENSE_API_URL__", url_limpa)
+    _write_text(target_dir / "zettia_build_config.dart", config_out)
+
+    for dart_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
+        src = templates_dir / dart_file
+        _write_text(target_dir / dart_file, _read_text(src))
+
+    logger.info(
+        "Módulo flutter/lib/zettiadesk/ instalado (API licenças %s).",
+        "configurada via build" if url_limpa else "desabilitada / modo self-hosted",
+    )
+
+
+def patch_flutter_session_hooks(rustdesk_dir: Path) -> None:
+    """Integra hooks de limite de canais simultâneos (common.dart) e encerramento (remote_tab_page.dart)."""
+    common_dart = rustdesk_dir / "flutter/lib/common.dart"
+    common_content = _read_text(common_dart)
+    hook_marker = "ZettiaLicenseService.instance.beforeConnect"
+    if hook_marker not in common_content:
+        common_content = _insert_import_once(
+            common_content,
+            "import 'package:flutter_hbb/zettiadesk/zettia_license_service.dart';",
+        )
+        common_content = _replace_once(
+            common_content,
+            r"(  id = id\.replaceAll\(' ', ''\);\s*\n)",
+            (
+                r"\1"
+                "  if (isDesktop && desktopType == DesktopType.main && !isFileTransfer && !isTcpTunneling) {\n"
+                "    final zettiaAllowed = await ZettiaLicenseService.instance.beforeConnect(context, id);\n"
+                "    if (!zettiaAllowed) return;\n"
+                "  }\n"
+            ),
+            "CommonDart.connectBeforeHook",
+        )
+        _write_text(common_dart, common_content)
+        logger.info("Hook de cota de conexões/recentes aplicado em flutter/lib/common.dart.")
+
+    remote_tab = rustdesk_dir / "flutter/lib/desktop/pages/remote_tab_page.dart"
+    if remote_tab.is_file():
+        rtab_content = _read_text(remote_tab)
+        if "ZettiaLicenseService.instance.notifySessionClosedFromRemoteWindow" not in rtab_content:
+            rtab_content = _insert_import_once(
+                rtab_content,
+                "import 'package:flutter_hbb/zettiadesk/zettia_license_service.dart';",
+            )
+            rtab_content = _replace_once(
+                rtab_content,
+                r"(void onRemoveId\(String id\) async \{\s*\n)",
+                (
+                    r"\1"
+                    f"    {ZETTIA_BRAND_MARKER}\n"
+                    "    ZettiaLicenseService.instance.notifySessionClosedFromRemoteWindow(id);\n"
+                ),
+                "RemoteTabPage.onRemoveId",
+            )
+            _write_text(remote_tab, rtab_content)
+            logger.info("Hook de encerramento de sessão aplicado em remote_tab_page.dart.")
+
+
 def patch_flutter_ui(
     tab_page_path: Path,
     home_page_path: Path,
     connection_page_path: Path,
     app_name: str,
 ) -> None:
-    """Simplifica a interface desktop mantendo apenas ID, senha e conexão direta."""
+    """Simplifica a interface desktop com UX/UI profissional: Recentes, Plano, Apoio PIX e Sobre AGPL-3.0."""
     tab_content = _read_text(tab_page_path)
     if ZETTIA_BRAND_MARKER not in tab_content:
         tab_content = _replace_once(
@@ -225,6 +310,10 @@ def patch_flutter_ui(
 
     home_content = _read_text(home_page_path)
     if ZETTIA_BRAND_MARKER not in home_content:
+        home_content = _insert_import_once(
+            home_content,
+            "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+        )
         home_content = _replace_once(
             home_content,
             r"child:\s*loadPowered\(context\),",
@@ -249,58 +338,73 @@ def patch_flutter_ui(
         about_footer = (
             "Expanded(child: Container()),\n"
             "                Padding(\n"
-            "                  padding: const EdgeInsets.only(bottom: 10, left: 12, right: 12),\n"
-            "                  child: InkWell(\n"
-            "                    borderRadius: BorderRadius.circular(8),\n"
-            "                    onTap: () {\n"
-            "                      showDialog<void>(\n"
-            "                        context: context,\n"
-            "                        builder: (ctx) => AlertDialog(\n"
-            f"                          title: const Text('Sobre o {app_name}'),\n"
-            "                          content: const SingleChildScrollView(\n"
-            "                            child: Column(\n"
-            "                              mainAxisSize: MainAxisSize.min,\n"
-            "                              crossAxisAlignment: CrossAxisAlignment.start,\n"
-            "                              children: [\n"
-            f"                                Text('{app_name} • Acesso Remoto P2P Criptografado', style: TextStyle(fontWeight: FontWeight.w600)),\n"
-            "                                SizedBox(height: 8),\n"
-            "                                Text('Mantido pela Zettia (desk.zettia.com.br). Conexão direta Peer-to-Peer com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
-            "                                SizedBox(height: 12),\n"
-            "                                Text('Software Livre & Atribuição (GNU AGPL-3.0)', style: TextStyle(fontWeight: FontWeight.w600)),\n"
-            "                                SizedBox(height: 6),\n"
-            f"                                Text('O {app_name} é derivado do projeto de código aberto RustDesk (Copyright © Purslane Tech Pte. Ltd. e contribuidores), licenciado sob a GNU Affero General Public License v3.0 (AGPL-3.0). Não há afiliação oficial ou endosso da marca RustDesk.'),\n"
+            "                  padding: const EdgeInsets.only(bottom: 10, left: 10, right: 10),\n"
+            "                  child: Wrap(\n"
+            "                    alignment: WrapAlignment.center,\n"
+            "                    crossAxisAlignment: WrapCrossAlignment.center,\n"
+            "                    spacing: 8,\n"
+            "                    children: [\n"
+            "                      const ZettiaSupportFooterButton(),\n"
+            "                      InkWell(\n"
+            "                        borderRadius: BorderRadius.circular(8),\n"
+            "                        onTap: () {\n"
+            "                          showDialog<void>(\n"
+            "                            context: context,\n"
+            "                            builder: (ctx) => AlertDialog(\n"
+            f"                              title: const Text('Sobre o {app_name}'),\n"
+            "                              content: const SingleChildScrollView(\n"
+            "                                child: Column(\n"
+            "                                  mainAxisSize: MainAxisSize.min,\n"
+            "                                  crossAxisAlignment: CrossAxisAlignment.start,\n"
+            "                                  children: [\n"
+            f"                                    Text('{app_name} • Acesso Remoto P2P Criptografado', style: TextStyle(fontWeight: FontWeight.w600)),\n"
+            "                                    SizedBox(height: 8),\n"
+            "                                    Text('Mantido pela Zettia (desk.zettia.com.br). Conexão direta Peer-to-Peer com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
+            "                                    SizedBox(height: 10),\n"
+            "                                    Text('LGPD & Responsabilidade de Uso', style: TextStyle(fontWeight: FontWeight.w600)),\n"
+            "                                    SizedBox(height: 4),\n"
+            "                                    Text('Eventuais gravações de atendimento ficam sempre sob controle e armazenamento próprio do cliente (nunca nos servidores Zettia). Qualquer uso indevido, cópia ou exclusão de arquivos é de exclusiva responsabilidade do usuário ou empresa.'),\n"
+            "                                    SizedBox(height: 12),\n"
+            "                                    Text('Software Livre & Atribuição (GNU AGPL-3.0)', style: TextStyle(fontWeight: FontWeight.w600)),\n"
+            "                                    SizedBox(height: 6),\n"
+            f"                                    Text('O {app_name} é derivado do projeto de código aberto RustDesk (Copyright © Purslane Tech Pte. Ltd. e contribuidores), licenciado sob a GNU Affero General Public License v3.0 (AGPL-3.0). Não há afiliação oficial ou endosso da marca RustDesk.'),\n"
+            "                                  ],\n"
+            "                                ),\n"
+            "                              ),\n"
+            "                              actions: [\n"
+            "                                TextButton(\n"
+            "                                  onPressed: () => launchUrl(Uri.parse('https://desk.zettia.com.br/termos.html')),\n"
+            "                                  child: const Text('Termos & LGPD'),\n"
+            "                                ),\n"
+            "                                TextButton(\n"
+            "                                  onPressed: () => launchUrl(Uri.parse('https://github.com/careduvie/zettiadesk')),\n"
+            "                                  child: const Text('Código-Fonte (GitHub)'),\n"
+            "                                ),\n"
+            "                                TextButton(\n"
+            "                                  onPressed: () => launchUrl(Uri.parse('https://desk.zettia.com.br/LICENSE-AGPL-3.0.txt')),\n"
+            "                                  child: const Text('Licença AGPL-3.0'),\n"
+            "                                ),\n"
+            "                                TextButton(\n"
+            "                                  onPressed: () => Navigator.of(ctx).pop(),\n"
+            "                                  child: const Text('Fechar'),\n"
+            "                                ),\n"
             "                              ],\n"
             "                            ),\n"
+            "                          );\n"
+            "                        },\n"
+            "                        child: Padding(\n"
+            "                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),\n"
+            "                          child: Row(\n"
+            "                            mainAxisSize: MainAxisSize.min,\n"
+            "                            children: [\n"
+            "                              Icon(Icons.info_outline, size: 15, color: Colors.grey.withOpacity(0.85)),\n"
+            "                              const SizedBox(width: 5),\n"
+            f"                              Text('Sobre', style: TextStyle(fontSize: 12, color: Colors.grey.withOpacity(0.85))),\n"
+            "                            ],\n"
             "                          ),\n"
-            "                          actions: [\n"
-            "                            TextButton(\n"
-            "                              onPressed: () => launchUrl(Uri.parse('https://github.com/careduvie/zettiadesk')),\n"
-            "                              child: const Text('Código-Fonte (GitHub)'),\n"
-            "                            ),\n"
-            "                            TextButton(\n"
-            "                              onPressed: () => launchUrl(Uri.parse('https://desk.zettia.com.br/LICENSE-AGPL-3.0.txt')),\n"
-            "                              child: const Text('Licença AGPL-3.0'),\n"
-            "                            ),\n"
-            "                            TextButton(\n"
-            "                              onPressed: () => Navigator.of(ctx).pop(),\n"
-            "                              child: const Text('Fechar'),\n"
-            "                            ),\n"
-            "                          ],\n"
             "                        ),\n"
-            "                      );\n"
-            "                    },\n"
-            "                    child: Padding(\n"
-            "                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),\n"
-            "                      child: Row(\n"
-            "                        mainAxisAlignment: MainAxisAlignment.center,\n"
-            "                        mainAxisSize: MainAxisSize.min,\n"
-            "                        children: [\n"
-            "                          Icon(Icons.info_outline, size: 15, color: Colors.grey.withOpacity(0.85)),\n"
-            "                          const SizedBox(width: 6),\n"
-            f"                          Text('Sobre o {app_name}', style: TextStyle(fontSize: 12, color: Colors.grey.withOpacity(0.85))),\n"
-            "                        ],\n"
             "                      ),\n"
-            "                    ),\n"
+            "                    ],\n"
             "                  ),\n"
             "                ),"
         )
@@ -323,37 +427,19 @@ def patch_flutter_ui(
             "DesktopHomePage.buildHelpCards",
         )
         _write_text(home_page_path, home_content)
-        logger.info("Marca ZettiaDesk, diálogo Sobre (AGPL-3.0) e simplificação aplicados em desktop_home_page.dart.")
+        logger.info("Marca ZettiaDesk, botão Apoiar projeto e diálogo Sobre (AGPL-3.0 + LGPD) aplicados em desktop_home_page.dart.")
 
     conn_content = _read_text(connection_page_path)
     if ZETTIA_BRAND_MARKER not in conn_content:
+        conn_content = _insert_import_once(
+            conn_content,
+            "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+        )
         p2p_panel = (
             f"{ZETTIA_BRAND_MARKER}\n"
             "            Expanded(\n"
-            "              child: Center(\n"
-            "                child: Container(\n"
-            "                  constraints: const BoxConstraints(maxWidth: 420),\n"
-            "                  padding: const EdgeInsets.all(24),\n"
-            "                  decoration: BoxDecoration(\n"
-            "                    color: const Color(0x1410B981),\n"
-            "                    borderRadius: BorderRadius.circular(16),\n"
-            "                    border: Border.all(color: const Color(0x4010B981)),\n"
-            "                  ),\n"
-            "                  child: const Column(\n"
-            "                    mainAxisSize: MainAxisSize.min,\n"
-            "                    children: [\n"
-            "                      Icon(Icons.shield_outlined, size: 42, color: Color(0xFF10B981)),\n"
-            "                      SizedBox(height: 12),\n"
-            f"                      Text('{app_name} • Conexão Direta P2P', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),\n"
-            "                      SizedBox(height: 8),\n"
-            "                      Text(\n"
-            "                        'Digite o ID do computador parceiro acima para iniciar uma sessão criptografada de ponta a ponta.',\n"
-            "                        textAlign: TextAlign.center,\n"
-            "                        style: TextStyle(fontSize: 13),\n"
-            "                      ),\n"
-            "                    ],\n"
-            "                  ),\n"
-            "                ),\n"
+            "              child: ZettiaRecentPeersPanel(\n"
+            "                onConnectPeer: (peerId) => connect(context, peerId),\n"
             "              ),\n"
             "            ),"
         )
@@ -364,7 +450,7 @@ def patch_flutter_ui(
             "ConnectionPage.PeerTabPage",
         )
         _write_text(connection_page_path, conn_content)
-        logger.info("Abas complexas removidas em connection_page.dart.")
+        logger.info("Painel ZettiaRecentPeersPanel aplicado em connection_page.dart.")
 
 
 def patch_windows_branding_and_icons(
@@ -844,6 +930,7 @@ def apply_all(
     assets_dir: Path,
     app_name: str,
     strict_no_relay: bool = False,
+    license_api_url: str = "",
 ) -> None:
     """Executa todas as customizações na árvore do RustDesk sem gravar segredos em código-fonte."""
     if not rustdesk_dir.is_dir():
@@ -854,7 +941,9 @@ def apply_all(
         patch_client_no_relay(rustdesk_dir / "src/client.rs")
     else:
         logger.info("src/client.rs mantido com P2P prioritário + fallback hbbr E2E.")
+    install_zettiadesk_flutter_module(rustdesk_dir, license_api_url)
     patch_flutter_theme(rustdesk_dir / "flutter/lib/common.dart")
+    patch_flutter_session_hooks(rustdesk_dir)
     patch_flutter_ui(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_tab_page.dart",
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_home_page.dart",
@@ -876,12 +965,23 @@ def main() -> None:
         help="Nome comercial do aplicativo",
     )
     parser.add_argument(
+        "--license-api-url",
+        default=os.environ.get("ZETTIA_LICENSE_API_URL", ""),
+        help="Opcional: URL base da API de licenças (/desk/v1) injetada apenas no build oficial",
+    )
+    parser.add_argument(
         "--strict-no-relay",
         action="store_true",
         help="Opcional: bloqueia fallback para hbbr em request_relay",
     )
     args = parser.parse_args()
-    apply_all(args.rustdesk_dir, args.assets_dir, args.app_name, strict_no_relay=args.strict_no_relay)
+    apply_all(
+        args.rustdesk_dir,
+        args.assets_dir,
+        args.app_name,
+        strict_no_relay=args.strict_no_relay,
+        license_api_url=args.license_api_url,
+    )
 
 
 if __name__ == "__main__":

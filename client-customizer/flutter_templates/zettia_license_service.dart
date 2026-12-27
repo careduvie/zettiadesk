@@ -1,0 +1,465 @@
+// [Zettiadesk-Applied] Modificado por Zettia (desk.zettia.com.br) em 2026-12 — Licenciado sob GNU AGPL-3.0
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'zettia_build_config.dart';
+import 'zettia_storage.dart';
+import 'zettia_widgets.dart';
+
+class ZettiaMetaVps {
+  final int arrecadadoCentavos;
+  final int metaCentavos;
+  final double percentual;
+  final int totalApoiadores;
+
+  const ZettiaMetaVps({
+    this.arrecadadoCentavos = 0,
+    this.metaCentavos = 300000,
+    this.percentual = 0.0,
+    this.totalApoiadores = 0,
+  });
+
+  factory ZettiaMetaVps.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const ZettiaMetaVps();
+    return ZettiaMetaVps(
+      arrecadadoCentavos: int.tryParse((json['arrecadado_centavos'] ?? '0').toString()) ?? 0,
+      metaCentavos: int.tryParse((json['meta_centavos'] ?? '300000').toString()) ?? 300000,
+      percentual: double.tryParse((json['percentual'] ?? '0').toString()) ?? 0.0,
+      totalApoiadores: int.tryParse((json['total_apoiadores'] ?? '0').toString()) ?? 0,
+    );
+  }
+}
+
+class ZettiaPixPayload {
+  final String txid;
+  final int valorCentavos;
+  final String payloadCopiaCola;
+  final String chavePixMascarada;
+  final ZettiaMetaVps metaVps;
+
+  const ZettiaPixPayload({
+    required this.txid,
+    required this.valorCentavos,
+    required this.payloadCopiaCola,
+    required this.chavePixMascarada,
+    required this.metaVps,
+  });
+}
+
+class ZettiaActiveSession {
+  final String sessaoUuid;
+  final String peerId;
+  final DateTime iniciadaEm;
+
+  ZettiaActiveSession({
+    required this.sessaoUuid,
+    required this.peerId,
+    required this.iniciadaEm,
+  });
+}
+
+class ZettiaLicenseService extends ChangeNotifier {
+  ZettiaLicenseService._();
+
+  static final ZettiaLicenseService instance = ZettiaLicenseService._();
+  static const Duration _timeout = Duration(seconds: 4);
+
+  final ZettiaStorage _storage = ZettiaStorage();
+  final Map<String, ZettiaActiveSession> _sessoesPorPeer = {};
+
+  ZettiaLocalState _state = const ZettiaLocalState(dispositivoHash: '');
+  ZettiaMetaVps _metaVps = const ZettiaMetaVps();
+  int _conexoesAtivas = 0;
+  bool _inicializado = false;
+  Timer? _heartbeatTimer;
+  Timer? _closedWatcherTimer;
+  BuildContext? _mainContext;
+
+  ZettiaLocalState get state => _state;
+  ZettiaMetaVps get metaVps => _metaVps;
+  int get conexoesAtivas => _conexoesAtivas;
+  bool get apiConfigurada => kZettiaLicenseApiUrl.trim().isNotEmpty;
+
+  String get _apiBase => kZettiaLicenseApiUrl.trim().replaceAll(RegExp(r'/+$'), '');
+
+  String get _plataforma {
+    if (Platform.isWindows) return 'windows';
+    if (Platform.isLinux) return 'linux';
+    if (Platform.isMacOS) return 'macos';
+    if (Platform.isAndroid) return 'android';
+    return 'desktop';
+  }
+
+  Future<void> inicializar() async {
+    if (_inicializado) return;
+    _inicializado = true;
+    _state = await _storage.carregar();
+    notifyListeners();
+    if (apiConfigurada) {
+      unawaited(atualizarStatus());
+      unawaited(obterMetaVps());
+    }
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _enviarHeartbeats();
+    });
+    _closedWatcherTimer?.cancel();
+    _closedWatcherTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _processarEventosDeFechamento();
+    });
+  }
+
+  void registrarContextoPrincipal(BuildContext context) {
+    _mainContext = context;
+  }
+
+  Map<String, String> _headers() {
+    final map = <String, String>{'Content-Type': 'application/json'};
+    if (_state.tokenLicenca.isNotEmpty) {
+      map['Authorization'] = 'Bearer ${_state.tokenLicenca}';
+    }
+    return map;
+  }
+
+  Future<void> registrarRecente(String peerId) async {
+    final limpo = peerId.replaceAll(' ', '').trim();
+    if (limpo.isEmpty) return;
+    await inicializar();
+    final atual = List<ZettiaRecentPeer>.from(_state.recentes);
+    final idx = atual.indexWhere((e) => e.id == limpo);
+    final agoraIso = DateTime.now().toUtc().toIso8601String();
+    if (idx >= 0) {
+      atual[idx] = atual[idx].copyWith(ultimoAcessoEm: agoraIso);
+    } else {
+      atual.insert(0, ZettiaRecentPeer(id: limpo, ultimoAcessoEm: agoraIso));
+    }
+    atual.sort((a, b) {
+      if (a.favorito != b.favorito) return a.favorito ? -1 : 1;
+      return b.ultimoAcessoEm.compareTo(a.ultimoAcessoEm);
+    });
+    if (atual.length > 30) atual.removeRange(30, atual.length);
+    _state = _state.copyWith(recentes: atual);
+    await _storage.salvar(_state);
+    notifyListeners();
+  }
+
+  Future<void> atualizarApelidoRecente(String peerId, String apelido) async {
+    final atual = List<ZettiaRecentPeer>.from(_state.recentes);
+    final idx = atual.indexWhere((e) => e.id == peerId);
+    if (idx < 0) return;
+    atual[idx] = atual[idx].copyWith(apelido: apelido.trim());
+    _state = _state.copyWith(recentes: atual);
+    await _storage.salvar(_state);
+    notifyListeners();
+  }
+
+  Future<void> alternarFavoritoRecente(String peerId) async {
+    final atual = List<ZettiaRecentPeer>.from(_state.recentes);
+    final idx = atual.indexWhere((e) => e.id == peerId);
+    if (idx < 0) return;
+    atual[idx] = atual[idx].copyWith(favorito: !atual[idx].favorito);
+    atual.sort((a, b) {
+      if (a.favorito != b.favorito) return a.favorito ? -1 : 1;
+      return b.ultimoAcessoEm.compareTo(a.ultimoAcessoEm);
+    });
+    _state = _state.copyWith(recentes: atual);
+    await _storage.salvar(_state);
+    notifyListeners();
+  }
+
+  Future<void> removerRecente(String peerId) async {
+    final atual = _state.recentes.where((e) => e.id != peerId).toList();
+    _state = _state.copyWith(recentes: atual);
+    await _storage.salvar(_state);
+    notifyListeners();
+  }
+
+  Future<String?> ativarPorCnpj({
+    required String cnpj,
+    required String codigo,
+  }) async {
+    await inicializar();
+    if (!apiConfigurada) {
+      return 'Este executável está em modo independente (sem API de licenças configurada).';
+    }
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_apiBase/ativacoes'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'cnpj': cnpj.trim(),
+              'codigo': codigo.trim(),
+              'dispositivo_hash': _state.dispositivoHash,
+              'nome_maquina': Platform.localHostname,
+              'plataforma': _plataforma,
+              'versao_app': '1.5.5',
+            }),
+          )
+          .timeout(_timeout);
+
+      final body = _decodeMap(res.body);
+      if (res.statusCode != 200 || body == null || (body['token'] ?? '').toString().isEmpty) {
+        return (body?['title'] ?? 'CNPJ ou código de ativação não aceito.').toString();
+      }
+
+      _state = _state.copyWith(
+        tokenLicenca: body['token'].toString(),
+        cnpjMascarado: (body['cnpj_mascarado'] ?? '').toString(),
+        razaoSocial: (body['razao_social'] ?? '').toString(),
+        planoCodigo: (body['plano_codigo'] ?? 'plus').toString(),
+        planoNome: (body['plano_nome'] ?? 'Plus').toString(),
+        maxConexoes: int.tryParse((body['max_conexoes'] ?? '1').toString()) ?? 1,
+        exibePopupPix: body['exibe_popup_pix'] == true,
+        validaAte: body['valida_ate']?.toString(),
+        fidelidadeAte: body['fidelidade_ate']?.toString(),
+        arrependimentoAte: body['arrependimento_ate']?.toString(),
+      );
+      _conexoesAtivas = int.tryParse((body['conexoes_ativas'] ?? '0').toString()) ?? 0;
+      await _storage.salvar(_state);
+      notifyListeners();
+      return null;
+    } catch (_) {
+      return 'Não foi possível contatar o servidor de licenças. Verifique sua internet.';
+    }
+  }
+
+  Future<void> desconectarLicenca() async {
+    await inicializar();
+    _state = _state.copyWith(limparLicenca: true);
+    await _storage.salvar(_state);
+    notifyListeners();
+  }
+
+  Future<void> atualizarStatus() async {
+    if (!apiConfigurada) return;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_apiBase/licencas/status'),
+            headers: _headers(),
+            body: jsonEncode({'dispositivo_hash': _state.dispositivoHash}),
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return;
+      final body = _decodeMap(res.body);
+      if (body == null) return;
+
+      final licenciado = body['licenciado'] == true;
+      if (licenciado) {
+        _state = _state.copyWith(
+          cnpjMascarado: (body['cnpj_mascarado'] ?? '').toString(),
+          razaoSocial: (body['razao_social'] ?? '').toString(),
+          planoCodigo: (body['plano_codigo'] ?? 'gratuito').toString(),
+          planoNome: (body['plano_nome'] ?? 'Gratuito').toString(),
+          maxConexoes: int.tryParse((body['max_conexoes'] ?? '1').toString()) ?? 1,
+          exibePopupPix: body['exibe_popup_pix'] == true,
+          validaAte: body['valida_ate']?.toString(),
+          fidelidadeAte: body['fidelidade_ate']?.toString(),
+          arrependimentoAte: body['arrependimento_ate']?.toString(),
+        );
+      } else if (_state.tokenLicenca.isNotEmpty) {
+        _state = _state.copyWith(limparLicenca: true);
+      }
+      _conexoesAtivas = int.tryParse((body['conexoes_ativas'] ?? '0').toString()) ?? 0;
+      if (body['meta_vps'] is Map<String, dynamic>) {
+        _metaVps = ZettiaMetaVps.fromJson(body['meta_vps'] as Map<String, dynamic>);
+      }
+      await _storage.salvar(_state);
+      notifyListeners();
+    } catch (_) {
+      // Degradação graciosa: mantém cache local sem travar o app.
+    }
+  }
+
+  /// Valida a cota de conexões simultâneas antes de abrir uma nova aba remota.
+  /// RN-07: Em caso de timeout ou erro de rede, permite a conexão (suporte emergencial).
+  Future<bool> beforeConnect(BuildContext context, String peerId) async {
+    final limpo = peerId.replaceAll(' ', '').trim();
+    if (limpo.isEmpty) return false;
+    await inicializar();
+    unawaited(registrarRecente(limpo));
+
+    if (!apiConfigurada) return true;
+
+    final uuid = 's_${ZettiaStorage.gerarIdAleatorio(8)}';
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_apiBase/sessoes/iniciar'),
+            headers: _headers(),
+            body: jsonEncode({
+              'sessao_uuid': uuid,
+              'dispositivo_hash': _state.dispositivoHash,
+              'parceiro_hash': limpo.hashCode.toRadixString(16),
+              'plataforma': _plataforma,
+              'versao_app': '1.5.5',
+            }),
+          )
+          .timeout(_timeout);
+
+      final body = _decodeMap(res.body);
+      if (res.statusCode == 429 && (body?['motivo'] == 'LIMIT_REACHED')) {
+        _conexoesAtivas = int.tryParse((body?['conexoes_ativas'] ?? '${_state.maxConexoes}').toString()) ?? _state.maxConexoes;
+        notifyListeners();
+        if (context.mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => ZettiaUpgradeDialog(
+              planoAtual: _state.planoNome,
+              maxConexoes: _state.maxConexoes,
+            ),
+          );
+        }
+        return false;
+      }
+
+      if (res.statusCode == 200 && body != null) {
+        _sessoesPorPeer[limpo] = ZettiaActiveSession(
+          sessaoUuid: uuid,
+          peerId: limpo,
+          iniciadaEm: DateTime.now().toUtc(),
+        );
+        _conexoesAtivas = int.tryParse((body['conexoes_ativas'] ?? '1').toString()) ?? _sessoesPorPeer.length;
+        notifyListeners();
+      }
+      return true;
+    } catch (_) {
+      // RN-07: Nunca bloqueia atendimento por falha momentânea da API.
+      return true;
+    }
+  }
+
+  /// Chamado pela janela remota (`remote_tab_page.dart`) quando uma aba fecha.
+  Future<void> notifySessionClosedFromRemoteWindow(String peerId) async {
+    final limpo = peerId.replaceAll(' ', '').trim();
+    if (limpo.isEmpty) return;
+    await _storage.enfileirarFechamento(limpo);
+  }
+
+  Future<void> _processarEventosDeFechamento() async {
+    if (!apiConfigurada) return;
+    final eventos = await _storage.consumirFechamentos();
+    if (eventos.isEmpty) return;
+
+    for (final peerId in eventos) {
+      await _encerrarSessao(peerId);
+    }
+  }
+
+  Future<void> _encerrarSessao(String peerId) async {
+    final sessao = _sessoesPorPeer.remove(peerId);
+    if (sessao == null) return;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_apiBase/sessoes/encerrar'),
+            headers: _headers(),
+            body: jsonEncode({
+              'sessao_uuid': sessao.sessaoUuid,
+              'dispositivo_hash': _state.dispositivoHash,
+            }),
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return;
+      final body = _decodeMap(res.body);
+      if (body == null) return;
+      if (body['meta_vps'] is Map<String, dynamic>) {
+        _metaVps = ZettiaMetaVps.fromJson(body['meta_vps'] as Map<String, dynamic>);
+      }
+      _conexoesAtivas = _sessoesPorPeer.length;
+      notifyListeners();
+
+      final mostrarModal = body['mostrar_modal_pix'] == true && !_state.licenciado;
+      final ctx = _mainContext;
+      if (mostrarModal && ctx != null && ctx.mounted) {
+        final sugerido = int.tryParse((body['valor_sugerido_centavos'] ?? '800').toString()) ?? 800;
+        await showDialog<void>(
+          context: ctx,
+          builder: (_) => ZettiaPixDialog(
+            origem: 'app_pos_sessao',
+            valorInicialCentavos: sugerido,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _enviarHeartbeats() async {
+    if (!apiConfigurada || _sessoesPorPeer.isEmpty) return;
+    for (final sessao in List<ZettiaActiveSession>.from(_sessoesPorPeer.values)) {
+      try {
+        await http
+            .post(
+              Uri.parse('$_apiBase/sessoes/heartbeat'),
+              headers: _headers(),
+              body: jsonEncode({
+                'sessao_uuid': sessao.sessaoUuid,
+                'dispositivo_hash': _state.dispositivoHash,
+              }),
+            )
+            .timeout(_timeout);
+      } catch (_) {}
+    }
+  }
+
+  Future<ZettiaMetaVps> obterMetaVps() async {
+    if (!apiConfigurada) return _metaVps;
+    try {
+      final res = await http.get(Uri.parse('$_apiBase/public/meta-vps')).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final body = _decodeMap(res.body);
+        if (body != null) {
+          _metaVps = ZettiaMetaVps.fromJson(body);
+          notifyListeners();
+        }
+      }
+    } catch (_) {}
+    return _metaVps;
+  }
+
+  Future<ZettiaPixPayload?> gerarPix({
+    required int valorCentavos,
+    required String origem,
+  }) async {
+    await inicializar();
+    if (!apiConfigurada) return null;
+    final res = await http
+        .post(
+          Uri.parse('$_apiBase/pix/gerar'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'valor_centavos': valorCentavos,
+            'origem': origem,
+            'dispositivo_hash': _state.dispositivoHash,
+          }),
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) return null;
+    final body = _decodeMap(res.body);
+    if (body == null) return null;
+    final meta = ZettiaMetaVps.fromJson(body['meta_vps'] as Map<String, dynamic>?);
+    _metaVps = meta;
+    notifyListeners();
+    return ZettiaPixPayload(
+      txid: (body['txid'] ?? '').toString(),
+      valorCentavos: int.tryParse((body['valor_centavos'] ?? '$valorCentavos').toString()) ?? valorCentavos,
+      payloadCopiaCola: (body['payload_copia_cola'] ?? '').toString(),
+      chavePixMascarada: (body['chave_pix_mascarada'] ?? '').toString(),
+      metaVps: meta,
+    );
+  }
+
+  Map<String, dynamic>? _decodeMap(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+}

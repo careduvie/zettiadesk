@@ -151,11 +151,14 @@ jobs:
 
       - name: Aplicar Customização White-Label ZettiaDesk
         shell: pwsh
+        env:
+          ZETTIA_LICENSE_API_URL: ${{ secrets.ZETTIA_LICENSE_API_URL }}
         run: |
           python zettiadesk/client-customizer/apply_zettiadesk_branding.py `
             --rustdesk-dir rustdesk `
             --assets-dir zettiadesk/client-customizer/assets `
-            --app-name "$env:ZETTIA_APP_NAME"
+            --app-name "$env:ZETTIA_APP_NAME" `
+            --license-api-url "$env:ZETTIA_LICENSE_API_URL"
 
       - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
@@ -340,11 +343,14 @@ jobs:
           path: rustdesk
 
       - name: Aplicar Customização White-Label ZettiaDesk
+        env:
+          ZETTIA_LICENSE_API_URL: ${{ secrets.ZETTIA_LICENSE_API_URL }}
         run: |
           python3 zettiadesk/client-customizer/apply_zettiadesk_branding.py \
             --rustdesk-dir rustdesk \
             --assets-dir zettiadesk/client-customizer/assets \
-            --app-name "$ZETTIA_APP_NAME"
+            --app-name "$ZETTIA_APP_NAME" \
+            --license-api-url "$ZETTIA_LICENSE_API_URL"
 
       - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4

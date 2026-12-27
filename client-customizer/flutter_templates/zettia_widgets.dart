@@ -1,0 +1,717 @@
+// [Zettiadesk-Applied] Modificado por Zettia (desk.zettia.com.br) em 2026-12 — Licenciado sob GNU AGPL-3.0
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'zettia_build_config.dart';
+import 'zettia_license_service.dart';
+import 'zettia_storage.dart';
+
+const Color _kZettiaEmerald = Color(0xFF10B981);
+const Color _kZettiaEmeraldLight = Color(0xFF34D399);
+
+String _formatBRL(int centavos) {
+  final reais = (centavos / 100).toStringAsFixed(2).replaceAll('.', ',');
+  return 'R\$ $reais';
+}
+
+String _formatData(String? iso) {
+  if (iso == null || iso.length < 10) return '-';
+  return '${iso.substring(8, 10)}/${iso.substring(5, 7)}/${iso.substring(0, 4)}';
+}
+
+/// Pílula discreta exibindo plano e canais simultâneos ativos.
+class ZettiaPlanPill extends StatelessWidget {
+  const ZettiaPlanPill({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ZettiaLicenseService.instance,
+      builder: (context, _) {
+        final svc = ZettiaLicenseService.instance;
+        final st = svc.state;
+        final label = '${st.planoNome} • ${svc.conexoesAtivas}/${st.maxConexoes}';
+        return InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => const ZettiaLicenseDialog(),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: st.licenciado
+                  ? const Color(0x2210B981)
+                  : Colors.grey.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: st.licenciado
+                    ? const Color(0x6610B981)
+                    : Colors.grey.withOpacity(0.35),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  st.licenciado ? Icons.verified_outlined : Icons.person_outline,
+                  size: 14,
+                  color: st.licenciado ? _kZettiaEmeraldLight : null,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: st.licenciado ? _kZettiaEmeraldLight : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Botão discreto no rodapé para apoio comunitário via PIX (visível para todos os planos).
+class ZettiaSupportFooterButton extends StatelessWidget {
+  const ZettiaSupportFooterButton({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => const ZettiaPixDialog(origem: 'app_rodape'),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.favorite, size: 14, color: _kZettiaEmerald),
+            SizedBox(width: 5),
+            Text(
+              'Apoiar projeto',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: _kZettiaEmerald,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Painel maduro e prático de Conexões Recentes & Favoritos com pílula de plano e selo E2E.
+class ZettiaRecentPeersPanel extends StatefulWidget {
+  final Future<void> Function(String peerId) onConnectPeer;
+
+  const ZettiaRecentPeersPanel({
+    Key? key,
+    required this.onConnectPeer,
+  }) : super(key: key);
+
+  @override
+  State<ZettiaRecentPeersPanel> createState() => _ZettiaRecentPeersPanelState();
+}
+
+class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
+  @override
+  void initState() {
+    super.initState();
+    ZettiaLicenseService.instance.inicializar();
+  }
+
+  Future<void> _editarApelido(ZettiaRecentPeer peer) async {
+    final controller = TextEditingController(text: peer.apelido);
+    final novo = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Apelido da estação'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 50,
+          decoration: const InputDecoration(
+            hintText: 'Ex.: Caixa Loja 01 — Cliente Silva',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (novo != null) {
+      await ZettiaLicenseService.instance.atualizarApelidoRecente(peer.id, novo);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ZettiaLicenseService.instance.registrarContextoPrincipal(context);
+    return AnimatedBuilder(
+      animation: ZettiaLicenseService.instance,
+      builder: (context, _) {
+        final recentes = ZettiaLicenseService.instance.state.recentes;
+        return Padding(
+          padding: const EdgeInsets.only(right: 12, bottom: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    'Conexões Recentes',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.lock_outline, size: 13, color: _kZettiaEmerald),
+                  const SizedBox(width: 3),
+                  const Text(
+                    'E2E',
+                    style: TextStyle(fontSize: 11, color: _kZettiaEmerald, fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  const ZettiaPlanPill(),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: recentes.isEmpty
+                    ? Center(
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            color: const Color(0x1210B981),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0x3810B981)),
+                          ),
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.shield_outlined, size: 38, color: _kZettiaEmerald),
+                              SizedBox(height: 10),
+                              Text(
+                                'ZettiaDesk • Conexão Direta P2P',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                              ),
+                              SizedBox(height: 6),
+                              Text(
+                                'Digite o ID do computador parceiro acima. Os últimos clientes atendidos aparecerão aqui para reconexão em 1 clique.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: recentes.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (ctx, i) {
+                          final peer = recentes[i];
+                          return Material(
+                            color: Colors.grey.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => widget.onConnectPeer(peer.id),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      peer.favorito ? Icons.star : Icons.desktop_windows_outlined,
+                                      size: 18,
+                                      color: peer.favorito ? Colors.amber : _kZettiaEmerald,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            peer.apelido.isNotEmpty ? peer.apelido : peer.id,
+                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (peer.apelido.isNotEmpty)
+                                            Text(
+                                              peer.id,
+                                              style: TextStyle(fontSize: 11, color: Colors.grey.withOpacity(0.85)),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Favoritar',
+                                      iconSize: 17,
+                                      onPressed: () => ZettiaLicenseService.instance.alternarFavoritoRecente(peer.id),
+                                      icon: Icon(
+                                        peer.favorito ? Icons.star : Icons.star_border,
+                                        color: peer.favorito ? Colors.amber : null,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Editar apelido',
+                                      iconSize: 16,
+                                      onPressed: () => _editarApelido(peer),
+                                      icon: const Icon(Icons.edit_outlined),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Remover dos recentes',
+                                      iconSize: 16,
+                                      onPressed: () => ZettiaLicenseService.instance.removerRecente(peer.id),
+                                      icon: const Icon(Icons.close),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Diálogo de ativação e consulta de licença por CNPJ + Código (12m / 7d CDC / LGPD).
+class ZettiaLicenseDialog extends StatefulWidget {
+  const ZettiaLicenseDialog({Key? key}) : super(key: key);
+
+  @override
+  State<ZettiaLicenseDialog> createState() => _ZettiaLicenseDialogState();
+}
+
+class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
+  final _cnpjCtrl = TextEditingController();
+  final _codigoCtrl = TextEditingController();
+  bool _aceiteLgpd = true;
+  bool _carregando = false;
+  String? _erro;
+  String? _sucesso;
+
+  @override
+  void dispose() {
+    _cnpjCtrl.dispose();
+    _codigoCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ativar() async {
+    if (!_aceiteLgpd) {
+      setState(() => _erro = 'Confirme a ciência dos Termos de Uso e Política LGPD.');
+      return;
+    }
+    setState(() {
+      _carregando = true;
+      _erro = null;
+      _sucesso = null;
+    });
+    final erro = await ZettiaLicenseService.instance.ativarPorCnpj(
+      cnpj: _cnpjCtrl.text,
+      codigo: _codigoCtrl.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _carregando = false;
+      _erro = erro;
+      if (erro == null) {
+        _sucesso = 'Licença ativada com sucesso!';
+        _codigoCtrl.clear();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final svc = ZettiaLicenseService.instance;
+    final st = svc.state;
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.verified_user_outlined, color: _kZettiaEmerald),
+          SizedBox(width: 8),
+          Text('Licença & Plano ZettiaDesk'),
+        ],
+      ),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0x1410B981),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0x4410B981)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Plano atual: ${st.planoNome} (${st.maxConexoes} conexão(ões) simultânea(s))',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    if (st.licenciado) ...[
+                      const SizedBox(height: 4),
+                      Text('CNPJ: ${st.cnpjMascarado} • ${st.razaoSocial}', style: const TextStyle(fontSize: 12)),
+                      Text('Vigência até: ${_formatData(st.validaAte)}', style: const TextStyle(fontSize: 12)),
+                      Text('Fidelidade 12 meses até: ${_formatData(st.fidelidadeAte)}', style: const TextStyle(fontSize: 12)),
+                      Text('Garantia grátis 7 dias (CDC) até: ${_formatData(st.arrependimentoAte)}', style: const TextStyle(fontSize: 12)),
+                    ] else ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Ative seu código corporativo para liberar 3, 5 ou 8+ conexões simultâneas e remover o convite automático pós-sessão.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _cnpjCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'CNPJ da empresa',
+                  hintText: '00.000.000/0000-00',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _codigoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Código de ativação',
+                  hintText: 'XXXX-XXXX-XXXX-XXXX',
+                ),
+              ),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _aceiteLgpd,
+                onChanged: (v) => setState(() => _aceiteLgpd = v == true),
+                title: const Text(
+                  'Estou ciente dos Termos (12 meses / 7 dias CDC), LGPD e que gravações ou atos praticados no acesso remoto são de minha exclusiva responsabilidade.',
+                  style: TextStyle(fontSize: 11.5),
+                ),
+              ),
+              if (_erro != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_erro!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                ),
+              if (_sucesso != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_sucesso!, style: const TextStyle(color: _kZettiaEmeraldLight, fontSize: 12)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
+          child: const Text('Ver Planos'),
+        ),
+        TextButton(
+          onPressed: () => launchUrl(Uri.parse(kZettiaTermsUrl)),
+          child: const Text('Termos & LGPD'),
+        ),
+        if (st.licenciado)
+          TextButton(
+            onPressed: () async {
+              await svc.desconectarLicenca();
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Desconectar'),
+          ),
+        ElevatedButton(
+          onPressed: _carregando ? null : _ativar,
+          child: Text(_carregando ? 'Ativando...' : 'Ativar Licença'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Fechar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Modal exibido quando o limite de conexões simultâneas do plano atual é atingido.
+class ZettiaUpgradeDialog extends StatelessWidget {
+  final String planoAtual;
+  final int maxConexoes;
+
+  const ZettiaUpgradeDialog({
+    Key? key,
+    required this.planoAtual,
+    required this.maxConexoes,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Limite de conexões atingido'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Seu plano $planoAtual permite até $maxConexoes conexão(ões) ativa(s) simultaneamente.',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            const Text('Amplie seus canais simultâneos com planos em Reais:'),
+            const SizedBox(height: 8),
+            const Text('• Plus: até 3 canais — R\$ 49/mês'),
+            const Text('• Profissional: até 5 canais — R\$ 79/mês'),
+            const Text('• Enterprise: 8+ canais — a partir de R\$ 119/mês'),
+            const SizedBox(height: 10),
+            const Text(
+              'Contrato mínimo de 12 meses • 7 dias grátis para cancelamento (CDC Art. 49).',
+              style: TextStyle(fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.of(context).pop();
+            showDialog<void>(context: context, builder: (_) => const ZettiaLicenseDialog());
+          },
+          child: const Text('Ativar código'),
+        ),
+        ElevatedButton(
+          onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
+          child: const Text('Ver Planos'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Fechar'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Modal de apoio comunitário PIX com valor editável (R$ 8,00 sugerido), QR Code e meta VPS R$ 3.000,00.
+class ZettiaPixDialog extends StatefulWidget {
+  final String origem;
+  final int valorInicialCentavos;
+
+  const ZettiaPixDialog({
+    Key? key,
+    required this.origem,
+    this.valorInicialCentavos = 800,
+  }) : super(key: key);
+
+  @override
+  State<ZettiaPixDialog> createState() => _ZettiaPixDialogState();
+}
+
+class _ZettiaPixDialogState extends State<ZettiaPixDialog> {
+  late final TextEditingController _valorCtrl;
+  ZettiaPixPayload? _pix;
+  bool _carregando = false;
+  String? _statusMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    final inicial = (widget.valorInicialCentavos / 100).round();
+    _valorCtrl = TextEditingController(text: '$inicial');
+    _gerar();
+  }
+
+  @override
+  void dispose() {
+    _valorCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _gerar([int? overrideReais]) async {
+    if (overrideReais != null) {
+      _valorCtrl.text = '$overrideReais';
+    }
+    final parsed = double.tryParse(_valorCtrl.text.replaceAll(',', '.').trim());
+    if (parsed == null || parsed < 1) {
+      setState(() => _statusMsg = 'Informe um valor a partir de R\$ 1,00.');
+      return;
+    }
+    setState(() {
+      _carregando = true;
+      _statusMsg = null;
+    });
+    try {
+      final pix = await ZettiaLicenseService.instance.gerarPix(
+        valorCentavos: (parsed * 100).round(),
+        origem: widget.origem,
+      );
+      if (!mounted) return;
+      setState(() {
+        _pix = pix;
+        _carregando = false;
+        _statusMsg = pix == null
+            ? 'Apoie também pelo portal desk.zettia.com.br/#apoiar.'
+            : 'QR Code pronto para ${_formatBRL(pix.valorCentavos)}.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _carregando = false;
+        _statusMsg = 'Servidor PIX indisponível no momento. Tente novamente em instantes.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = _pix?.metaVps ?? ZettiaLicenseService.instance.metaVps;
+    final pct = (meta.percentual / 100.0).clamp(0.0, 1.0);
+    return AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.favorite, color: _kZettiaEmerald),
+          SizedBox(width: 8),
+          Text('Apoie o ZettiaDesk'),
+        ],
+      ),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Seu apoio voluntário mantém o ZettiaDesk gratuito e nos ajuda a alcançar a meta de R\$ 3.000,00 para um VPS dedicado na nuvem.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: pct,
+                minHeight: 8,
+                backgroundColor: Colors.grey.withOpacity(0.2),
+                color: _kZettiaEmerald,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Meta VPS: ${_formatBRL(meta.arrecadadoCentavos)} / ${_formatBRL(meta.metaCentavos)} (${meta.percentual.toStringAsFixed(1)}%)',
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                children: [8, 16, 40, 80].map((v) {
+                  return ActionChip(
+                    label: Text('R\$ $v'),
+                    onPressed: _carregando ? null : () => _gerar(v),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _valorCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        prefixText: 'R\$ ',
+                        labelText: 'Valor livre',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: _carregando ? null : () => _gerar(),
+                    child: const Text('Atualizar'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_carregando)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                )
+              else if (_pix != null && _pix!.payloadCopiaCola.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: QrImageView(
+                    data: _pix!.payloadCopiaCola,
+                    size: 180,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: _pix!.payloadCopiaCola));
+                    setState(() => _statusMsg = 'Código PIX Copia e Cola copiado!');
+                  },
+                  icon: const Icon(Icons.copy, size: 16),
+                  label: const Text('Copiar PIX Copia e Cola'),
+                ),
+              ],
+              if (_statusMsg != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    _statusMsg!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11.5, color: _kZettiaEmeraldLight),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => launchUrl(Uri.parse(kZettiaPrivacyUrl)),
+          child: const Text('Privacidade'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Agora não / Fechar'),
+        ),
+      ],
+    );
+  }
+}

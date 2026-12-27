@@ -617,3 +617,338 @@ nav {
         border-bottom: 1px solid var(--glass-border);
     }
 }
+
+/* Planos Opção B */
+.billing-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--dark-surface);
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    padding: 0.3rem;
+    margin-top: 1.25rem;
+}
+
+.billing-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0.45rem 1.05rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.billing-btn.active {
+    background: var(--primary);
+    color: #052e1c;
+}
+
+.pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.25rem;
+}
+
+.plan-price {
+    font-family: 'Outfit', sans-serif;
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--text-white);
+    margin: 0.65rem 0 0.2rem;
+    line-height: 1.1;
+}
+
+.plan-price small {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.plan-sub {
+    font-size: 0.8rem;
+    color: var(--primary-hover);
+    min-height: 1.2rem;
+    margin-bottom: 0.9rem;
+}
+
+.plan-features {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.plan-features li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.plan-features li i {
+    color: var(--primary);
+    margin-top: 2px;
+}
+
+.pricing-note {
+    margin-top: 1.5rem;
+    text-align: center;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    background: rgba(16, 185, 129, 0.06);
+    border: 1px solid rgba(16, 185, 129, 0.22);
+    border-radius: 12px;
+    padding: 0.9rem 1.25rem;
+}
+
+.pricing-note a {
+    color: var(--primary-hover);
+    text-decoration: none;
+}
+
+/* Meta VPS & Apoio PIX */
+.vps-card {
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.1) 0%, rgba(15, 23, 42, 0.75) 100%);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 20px;
+    padding: 2rem;
+    display: grid;
+    grid-template-columns: 1.35fr 0.65fr;
+    gap: 1.75rem;
+    align-items: center;
+}
+
+.vps-progress-track {
+    width: 100%;
+    height: 14px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+    margin: 1rem 0 0.6rem;
+}
+
+.vps-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b981, #34d399);
+    width: 0%;
+    transition: width 0.5s ease;
+}
+
+.vps-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.vps-stats strong {
+    color: var(--text-white);
+}
+
+.vps-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.6rem;
+    text-align: right;
+}
+
+/* Modal PIX */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.78);
+    backdrop-filter: blur(6px);
+    z-index: 120;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.modal-backdrop.show {
+    display: flex;
+}
+
+.modal-box {
+    width: 100%;
+    max-width: 460px;
+    background: #0f172a;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    border-radius: 20px;
+    padding: 1.6rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    color: var(--text-white);
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.8rem;
+}
+
+.modal-close {
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 1.35rem;
+    cursor: pointer;
+}
+
+.pix-chips {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin: 0.75rem 0;
+}
+
+.pix-chip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--glass-border);
+    color: var(--text-white);
+    border-radius: 999px;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pix-chip.active,
+.pix-chip:hover {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: var(--primary);
+    color: var(--primary-hover);
+}
+
+.pix-amount-row {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    margin-bottom: 0.9rem;
+}
+
+.pix-amount-row input {
+    flex: 1;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    border-radius: 10px;
+    padding: 0.6rem 0.8rem;
+    color: var(--text-white);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.pix-qr-box {
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 190px;
+    margin: 0.75rem 0;
+    color: #0f172a;
+    text-align: center;
+    font-size: 0.84rem;
+}
+
+.pix-copy-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.pix-copy-row input {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: 8px;
+    padding: 0.45rem 0.65rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+/* Páginas legais */
+.legal-page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2.5rem 6% 3rem;
+}
+
+.legal-page h1 {
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    margin: 0.6rem 0 0.4rem;
+}
+
+.legal-updated {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    margin-bottom: 1.75rem;
+}
+
+.legal-card {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    padding: 1.4rem 1.6rem;
+    margin-bottom: 1.15rem;
+}
+
+.legal-card h2 {
+    font-size: 1.15rem;
+    margin-bottom: 0.6rem;
+    color: var(--text-white);
+}
+
+.legal-card p,
+.legal-card li {
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    line-height: 1.6;
+}
+
+.legal-card ul {
+    padding-left: 1.25rem;
+    margin: 0.5rem 0;
+}
+
+.legal-card a {
+    color: var(--primary-hover);
+    text-decoration: none;
+}
+
+.legal-highlight {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: linear-gradient(155deg, rgba(16, 185, 129, 0.09) 0%, rgba(15, 23, 42, 0.55) 100%);
+}
+
+@media (max-width: 1080px) {
+    .pricing-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .vps-card {
+        grid-template-columns: 1fr;
+    }
+    .vps-cta {
+        align-items: flex-start;
+        text-align: left;
+    }
+}
+
+@media (max-width: 640px) {
+    .pricing-grid {
+        grid-template-columns: 1fr;
+    }
+}

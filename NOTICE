@@ -20,10 +20,16 @@ ZettiaDesk — Aviso de Direitos Autorais, Modificações e Marca (GNU AGPL-3.0)
    - src/client.rs: preservação da prioridade P2P com suporte opcional a bloqueio
      estrito via --strict-no-relay (fallback E2E padrão via hbbr sob CGNAT);
    - flutter/lib/common.dart: aplicação da paleta de cores Zettia (#10B981);
-   - flutter/lib/desktop/pages/desktop_tab_page.dart, desktop_home_page.dart e
-     connection_page.dart: simplificação da interface desktop para exibição
-     direta de ID, senha e campo de conexão ao parceiro, além da inclusão do
-     botão e diálogo "Sobre o ZettiaDesk" com atribuição GNU AGPL-3.0 (Seção 5d);
+   - flutter/lib/desktop/pages/desktop_tab_page.dart, desktop_home_page.dart,
+     connection_page.dart, remote_tab_page.dart e flutter/lib/common.dart:
+     simplificação da interface desktop, painel de Conexões Recentes & Favoritos,
+     pílula de plano/canais simultâneos, botão discreto de apoio comunitário PIX,
+     modal pós-sessão opcional (gratuito ≥ 60s), integração opcional via
+     ZETTIA_LICENSE_API_URL e diálogo "Sobre o ZettiaDesk" com atribuição GNU
+     AGPL-3.0 (Seção 5d);
+   - flutter/lib/zettiadesk/: módulo auxiliar aberto para persistência local de
+     recentes, cliente HTTP resiliente da API de licenças e modais de Licença,
+     Upgrade e Apoio PIX (BR Code EMV via qr_flutter);
    - flutter/windows/, libs/portable/, flutter/linux/, libs/scrap/, build.py e
      res/: empacotamento completo sob identidade ZettiaDesk (zettiadesk.exe e
      zettiadesk.deb), splash portátil, ícones PNG/ICO/SVG, arquivos .desktop e

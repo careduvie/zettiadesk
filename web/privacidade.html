@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Política de Privacidade (LGPD) | ZettiaDesk</title>
+    <meta name="description" content="Política de Privacidade em conformidade com a LGPD (Lei nº 13.709/2018) do ZettiaDesk. Criptografia ponta a ponta Zero-Knowledge e minimização de dados.">
+    <link rel="icon" type="image/png" href="assets/logo.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+</head>
+<body>
+    <div class="bg-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+    </div>
+
+    <nav>
+        <a href="index.html" class="logo">
+            <img src="assets/logo.png" alt="ZettiaDesk Logo">
+            <span>ZettiaDesk</span>
+            <span class="logo-badge">LGPD</span>
+        </a>
+        <div class="nav-links">
+            <a href="index.html" class="nav-link-plain">Voltar ao início</a>
+            <a href="termos.html" class="nav-link-plain">Termos de Uso</a>
+        </div>
+    </nav>
+
+    <main class="legal-page">
+        <span class="hero-tag"><i class="bi bi-shield-check"></i> LGPD • Lei nº 13.709/2018</span>
+        <h1>Política de Privacidade e Proteção de Dados</h1>
+        <p class="legal-updated">Última atualização: 26 de dezembro de 2026 • Versão 2026-12-v1.</p>
+
+        <section class="legal-card legal-highlight">
+            <h2>1. Criptografia Ponta a Ponta (Zero-Knowledge)</h2>
+            <p>Todo tráfego de tela, áudio, teclado, mouse e área de transferência do ZettiaDesk é protegido por criptografia ponta a ponta (<strong>Curve25519 / XSalsa20-Poly305 / NaCl</strong>) diretamente entre os dispositivos participantes.</p>
+            <p><strong>O que a Zettia NUNCA acessa nem armazena:</strong> imagens da sua tela, senhas de acesso remoto, teclas digitadas, áudio, arquivos transferidos ou gravações de atendimento.</p>
+        </section>
+
+        <section class="legal-card">
+            <h2>2. Quais dados mínimos são tratados e para qual finalidade</h2>
+            <ul>
+                <li><strong>Licenciamento Comercial (<code>licencas.zettia.com.br</code>):</strong> CNPJ, razão social, e-mail de contato, plano contratado, vigência (12 meses / 7 dias CDC) e registro de aceite dos Termos (data/hora, versão e hash anonimizado do IP) — base legal: execução de contrato (Art. 7º, V da LGPD).</li>
+                <li><strong>Controle de Conexões Simultâneas:</strong> identificador técnico anônimo da estação (<code>dispositivo_hash</code>), identificador temporário da sessão, plataforma e horários de início/heartbeat/término — estritamente para respeitar a cota do plano contratado.</li>
+                <li><strong>Downloads no Portal:</strong> plataforma, arquivo baixado, versão e hash diário SHA-256 anonimizado do IP (sem guardar o IP pessoal em texto puro).</li>
+                <li><strong>Apoio Comunitário PIX:</strong> identificador da transação (<code>txid</code>), valor, origem e status de confirmação para transparência da meta VPS.</li>
+            </ul>
+        </section>
+
+        <section class="legal-card">
+            <h2>3. Gravações de Sessão e Papel dos Agentes de Tratamento (LGPD)</h2>
+            <p>Quando uma empresa utiliza o ZettiaDesk para prestar suporte aos seus próprios clientes e opta por registrar ou gravar atendimentos, <strong>a empresa contratante atua como Controladora exclusiva</strong> dos dados pessoais tratados durante o atendimento.</p>
+            <p>Eventuais gravações devem ser salvas <strong>exclusivamente no armazenamento próprio da empresa</strong> (servidor local, VPS ou OneDrive da própria contratante), jamais nos servidores da Zettia. Qualquer coleta, gravação sem consentimento, cópia ou exclusão indevida de dados é de responsabilidade exclusiva do usuário ou da empresa.</p>
+        </section>
+
+        <section class="legal-card">
+            <h2>4. Segurança da Informação e Retenção</h2>
+            <p>Códigos de ativação e tokens de sessão são armazenados exclusivamente em forma de hash criptográfico (SHA-256), nunca em texto puro. Toda comunicação com a central de licenças utiliza HTTPS/TLS com proteção contra abuso (rate limiting) e acesso administrativo protegido por segundo fator (2FA TOTP).</p>
+        </section>
+
+        <section class="legal-card">
+            <h2>5. Direitos do Titular e Encarregado (DPO)</h2>
+            <p>Em conformidade com o Art. 18 da LGPD, você pode solicitar confirmação, acesso, correção ou eliminação de dados cadastrais (respeitadas obrigações legais e fiscais) pelo canal oficial:</p>
+            <p><strong>E-mail do Encarregado (DPO):</strong> <a href="mailto:zettia@zettia.com.br">zettia@zettia.com.br</a> • Campinas, SP.</p>
+        </section>
+    </main>
+
+    <div class="legal-bar">
+        <p><a href="index.html">Portal ZettiaDesk</a> &nbsp;•&nbsp; <a href="termos.html">Termos de Uso</a> &nbsp;•&nbsp; <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">GNU AGPL-3.0</a></p>
+    </div>
+</body>
+</html>

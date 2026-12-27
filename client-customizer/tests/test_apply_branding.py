@@ -51,6 +51,8 @@ impl Config {
     }
 """,
     "flutter/lib/common.dart": """
+import 'package:flutter/material.dart';
+
 class MyTheme {
   MyTheme._();
   static const Color grayBg = Color(0xFFEFEFF2);
@@ -59,6 +61,20 @@ class MyTheme {
   static const Color accent80 = Color(0xAA0071FF);
   static const Color idColor = Color(0xFF00B6F0);
   static const Color button = Color(0xFF2C8CFF);
+}
+
+connect(BuildContext context, String id) async {
+  if (id == '') return;
+  id = id.replaceAll(' ', '');
+}
+""",
+    "flutter/lib/desktop/pages/remote_tab_page.dart": """
+import 'package:flutter/material.dart';
+
+class _ConnectionTabPageState {
+  void onRemoveId(String id) async {
+    stateGlobal.relativeMouseModeState.remove(id);
+  }
 }
 """,
     "flutter/lib/desktop/pages/desktop_tab_page.dart": """
@@ -270,13 +286,24 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         home_txt = (self.root / "flutter/lib/desktop/pages/desktop_home_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("loadPowered(context)", home_txt)
         self.assertIn("ZettiaDesk • by Zettia", home_txt)
+        self.assertIn("ZettiaSupportFooterButton()", home_txt)
         self.assertIn("Sobre o ZettiaDesk", home_txt)
         self.assertIn("GNU Affero General Public License v3.0", home_txt)
+        self.assertIn("armazenamento próprio do cliente", home_txt)
         self.assertIn("https://github.com/careduvie/zettiadesk", home_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("PeerTabPage()", conn_txt)
-        self.assertIn("ZettiaDesk", conn_txt)
+        self.assertIn("ZettiaRecentPeersPanel", conn_txt)
+
+        self.assertIn("ZettiaLicenseService.instance.beforeConnect", common_txt)
+        rtab_txt = (self.root / "flutter/lib/desktop/pages/remote_tab_page.dart").read_text(encoding="utf-8")
+        self.assertIn("ZettiaLicenseService.instance.notifySessionClosedFromRemoteWindow", rtab_txt)
+
+        build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
+        self.assertIn("const String kZettiaLicenseApiUrl = '';", build_cfg)
+        for mod_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
+            self.assertTrue((self.root / "flutter/lib/zettiadesk" / mod_file).is_file())
 
         win_cmake = (self.root / "flutter/windows/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('project(zettiadesk LANGUAGES CXX)', win_cmake)
@@ -335,6 +362,16 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
             rel: (self.root / rel).read_text(encoding="utf-8") for rel in FIXTURES
         }
         self.assertEqual(snapshot_before, snapshot_after)
+
+    def test_license_api_url_injection_in_build(self) -> None:
+        apply_all(
+            self.root,
+            self.assets_dir,
+            "ZettiaDesk",
+            license_api_url="https://licencas.zettia.com.br/desk/v1/",
+        )
+        build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
+        self.assertIn("const String kZettiaLicenseApiUrl = 'https://licencas.zettia.com.br/desk/v1';", build_cfg)
 
     def test_strict_no_relay_optional_mode(self) -> None:
         apply_all(self.root, self.assets_dir, "ZettiaDesk", strict_no_relay=True)

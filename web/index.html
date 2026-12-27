@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZettiaDesk | Acesso Remoto P2P Direto e Criptografado</title>
-    <meta name="description" content="Acesso remoto comercial ultrarrápido com conexão direta Peer-to-Peer (P2P), criptografia ponta a ponta e zero configuração. Baixe a versão portátil para Windows ou Linux.">
+    <meta name="description" content="Acesso remoto comercial ultrarrápido com conexão direta Peer-to-Peer (P2P), criptografia ponta a ponta, plano gratuito e planos profissionais em Reais. Baixe para Windows ou Linux.">
     <link rel="icon" type="image/png" href="assets/logo.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 </head>
 <body>
     <div class="bg-blobs">
@@ -24,6 +25,8 @@
         </a>
         <div class="nav-links">
             <a href="#downloads" class="nav-link-plain">Downloads</a>
+            <a href="#planos" class="nav-link-plain">Planos</a>
+            <a href="#apoiar" class="nav-link-plain">Apoiar</a>
             <a href="#seguranca" class="nav-link-plain">Como Funciona</a>
             <a href="https://zettia.com.br" class="btn btn-secondary btn-sm">
                 <i class="bi bi-globe2"></i> Site Zettia
@@ -41,16 +44,16 @@
                 <h1>Suporte remoto direto, leve e sem configuração.</h1>
                 <p>
                     Conecte computadores em segundos usando apenas a internet dos micros envolvidos.
-                    Sem instalação administrativa, sem menus confusos e com criptografia ponta a ponta nativa.
+                    Gratuito para 1 conexão ativa, planos transparentes em Reais para equipes e criptografia ponta a ponta nativa.
                 </p>
                 <div class="cta-group">
-                    <a id="primary-download-btn" href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" class="btn btn-primary">
+                    <a id="primary-download-btn" href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" data-platform="windows" class="btn btn-primary">
                         <i class="bi bi-windows"></i>
                         <span id="primary-download-label">Baixar para Windows (zettiadesk.exe)</span>
                     </a>
-                    <a href="#downloads" class="btn btn-secondary">
-                        <i class="bi bi-grid-fill"></i>
-                        Ver Todas as Plataformas
+                    <a href="#planos" class="btn btn-secondary">
+                        <i class="bi bi-layers"></i>
+                        Ver Planos &amp; Preços
                     </a>
                 </div>
                 <div class="os-detected-hint">
@@ -94,7 +97,7 @@
                         </div>
                         <div class="mockup-p2p-card">
                             <strong><i class="bi bi-lightning-charge-fill"></i> Túnel Direto Peer-to-Peer</strong>
-                            Imagem, áudio, mouse e teclado trafegam diretamente entre os computadores, sem passar vídeo por servidores intermediários.
+                            Imagem, áudio, mouse e teclado trafegam diretamente entre os computadores, com fallback criptografado E2E em redes CGNAT.
                         </div>
                         <div class="mockup-status">
                             <span class="mockup-dot"></span>
@@ -122,7 +125,7 @@
                         <p>Executável portátil único (<strong>zettiadesk.exe</strong>). Roda nativamente com dois cliques sem instalar nada e sem pedir senha de Administrador.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" class="btn btn-primary btn-sm">
+                        <a href="downloads/zettiadesk.exe?v=1.5.5-3" data-download data-asset="zettiadesk.exe" data-platform="windows" class="btn btn-primary btn-sm">
                             <i class="bi bi-download"></i> Baixar zettiadesk.exe
                         </a>
                     </div>
@@ -138,7 +141,7 @@
                         <p>Instalador oficial <strong>zettiadesk.deb</strong> (x86_64). Instala com dois cliques criando ícone e atalho <strong>ZettiaDesk</strong> no menu de aplicativos.</p>
                     </div>
                     <div class="card-actions">
-                        <a href="downloads/zettiadesk.deb?v=1.5.5-3" data-download data-asset="zettiadesk.deb" class="btn btn-primary btn-sm">
+                        <a href="downloads/zettiadesk.deb?v=1.5.5-3" data-download data-asset="zettiadesk.deb" data-platform="linux" class="btn btn-primary btn-sm">
                             <i class="bi bi-box-seam"></i> Baixar zettiadesk.deb
                         </a>
                     </div>
@@ -151,7 +154,7 @@
                             <span class="badge badge-soon">Em breve • Fase 2</span>
                         </div>
                         <h3>Android</h3>
-                        <p>Controle estações Windows e Linux pelo celular com a mesma interface limpa e criptografia ponta a ponta.</p>
+                        <p>Receba suporte ou controle estações Windows e Linux pelo celular com a mesma interface limpa e criptografia ponta a ponta.</p>
                     </div>
                     <div class="card-actions">
                         <span class="btn btn-disabled btn-sm">Aguardando Fase 2</span>
@@ -174,9 +177,134 @@
             </div>
         </section>
 
+        <section id="planos" class="section">
+            <div class="section-header">
+                <h2>Planos transparentes por conexões simultâneas</h2>
+                <p>O cliente atendido nunca precisa de conta ou licença. Pague apenas pelos canais simultâneos da sua equipe de suporte.</p>
+                <div class="billing-toggle" role="group" aria-label="Ciclo de cobrança">
+                    <button type="button" class="billing-btn active" data-billing="mensal">Mensal</button>
+                    <button type="button" class="billing-btn" data-billing="anual">Anual (-20%)</button>
+                </div>
+            </div>
+
+            <div class="pricing-grid">
+                <article class="card">
+                    <div>
+                        <div class="card-top">
+                            <h3>Gratuito</h3>
+                            <span class="badge badge-soon">1 canal</span>
+                        </div>
+                        <div class="plan-price">R$ 0 <small>/mês</small></div>
+                        <div class="plan-sub">Aberto e gratuito (AGPL-3.0)</div>
+                        <ul class="plan-features">
+                            <li><i class="bi bi-check-circle-fill"></i> 1 conexão ativa simultânea</li>
+                            <li><i class="bi bi-check-circle-fill"></i> P2P direto + fallback E2E</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Histórico local de recentes</li>
+                            <li><i class="bi bi-heart-fill"></i> Apoio opcional via PIX (R$ 8+)</li>
+                        </ul>
+                    </div>
+                    <div class="card-actions">
+                        <a href="#downloads" class="btn btn-secondary btn-sm">Baixar Grátis</a>
+                    </div>
+                </article>
+
+                <article class="card">
+                    <div>
+                        <div class="card-top">
+                            <h3>Plus</h3>
+                            <span class="badge badge-active">3 canais</span>
+                        </div>
+                        <div class="plan-price" data-price-mensal="R$ 49" data-price-anual="R$ 39,20">R$ 49 <small>/mês</small></div>
+                        <div class="plan-sub" data-sub-mensal="R$ 16,33 por canal simultâneo" data-sub-anual="R$ 470,40/ano (economia de 20%)">R$ 16,33 por canal simultâneo</div>
+                        <ul class="plan-features">
+                            <li><i class="bi bi-check-circle-fill"></i> Até 3 conexões simultâneas</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Sem pop-up automático de doação</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Ativação corporativa por CNPJ</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Suporte comercial por e-mail</li>
+                        </ul>
+                    </div>
+                    <div class="card-actions">
+                        <a href="https://wa.me/5519995325885?text=Quero%20contratar%20o%20plano%20Plus%20do%20ZettiaDesk" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Contratar Plus</a>
+                    </div>
+                </article>
+
+                <article class="card card-featured">
+                    <div>
+                        <div class="card-top">
+                            <h3>Profissional</h3>
+                            <span class="badge badge-active">Mais escolhido • 5 canais</span>
+                        </div>
+                        <div class="plan-price" data-price-mensal="R$ 79" data-price-anual="R$ 63,20">R$ 79 <small>/mês</small></div>
+                        <div class="plan-sub" data-sub-mensal="R$ 15,80 por canal simultâneo" data-sub-anual="R$ 758,40/ano (economia de 20%)">R$ 15,80 por canal simultâneo</div>
+                        <ul class="plan-features">
+                            <li><i class="bi bi-check-circle-fill"></i> Até 5 conexões simultâneas</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Tudo do plano Plus</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Gestão multi-técnico via CNPJ</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Prioridade de atendimento</li>
+                        </ul>
+                    </div>
+                    <div class="card-actions">
+                        <a href="https://wa.me/5519995325885?text=Quero%20contratar%20o%20plano%20Profissional%20do%20ZettiaDesk" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Contratar Profissional</a>
+                    </div>
+                </article>
+
+                <article class="card">
+                    <div>
+                        <div class="card-top">
+                            <h3>Enterprise</h3>
+                            <span class="badge badge-active">8+ canais</span>
+                        </div>
+                        <div class="plan-price" data-price-mensal="R$ 119" data-price-anual="R$ 95,20">R$ 119 <small>/mês</small></div>
+                        <div class="plan-sub" data-sub-mensal="+R$ 14/mês por canal adicional" data-sub-anual="R$ 1.142,40/ano (+canais extras)">+R$ 14/mês por canal adicional</div>
+                        <ul class="plan-features">
+                            <li><i class="bi bi-check-circle-fill"></i> 8+ conexões simultâneas</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Tudo do plano Profissional</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Prioridade de infraestrutura VPS</li>
+                            <li><i class="bi bi-check-circle-fill"></i> Evolução para auditoria/MDM</li>
+                        </ul>
+                    </div>
+                    <div class="card-actions">
+                        <a href="https://wa.me/5519995325885?text=Quero%20contratar%20o%20plano%20Enterprise%20do%20ZettiaDesk" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Falar com Comercial</a>
+                    </div>
+                </article>
+            </div>
+
+            <div class="pricing-note">
+                <i class="bi bi-shield-check"></i>
+                Planos pagos com <strong>contrato mínimo de 12 meses</strong> e <strong>cancelamento grátis em até 7 dias corridos</strong> (Art. 49 do CDC).
+                Conformidade integral com a <strong>LGPD</strong>: eventuais gravações ficam sempre no armazenamento próprio do cliente (nunca nos servidores da Zettia).
+                Leia os <a href="termos.html">Termos de Uso</a> e a <a href="privacidade.html">Política de Privacidade</a>.
+            </div>
+        </section>
+
+        <section id="apoiar" class="section">
+            <div class="vps-card">
+                <div>
+                    <span class="hero-tag"><i class="bi bi-heart-fill"></i> Transparência Comunitária</span>
+                    <h2 style="font-size:1.65rem;margin-bottom:0.4rem;">Meta VPS na Nuvem: R$ 3.000,00</h2>
+                    <p style="color:var(--text-muted);font-size:0.92rem;">
+                        Todo apoio voluntário via PIX ajuda a manter o ZettiaDesk gratuito, aberto sob AGPL-3.0 e financiar a migração para um VPS dedicado de alta disponibilidade no Brasil.
+                    </p>
+                    <div class="vps-progress-track" aria-label="Progresso da meta VPS">
+                        <div id="vps-progress-fill" class="vps-progress-fill"></div>
+                    </div>
+                    <div class="vps-stats">
+                        <span>Arrecadado: <strong id="vps-arrecadado">R$ 0,00</strong> de <strong>R$ 3.000,00</strong></span>
+                        <span id="vps-percentual">0% • 0 apoiadores</span>
+                    </div>
+                </div>
+                <div class="vps-cta">
+                    <button type="button" id="open-pix-btn" class="btn btn-primary">
+                        <i class="bi bi-qr-code"></i> Apoiar via PIX (a partir de R$ 8)
+                    </button>
+                    <small style="color:var(--text-muted);font-size:0.78rem;">Você escolhe o valor: R$ 1, R$ 8, R$ 16, R$ 100 ou o quanto quiser.</small>
+                </div>
+            </div>
+        </section>
+
         <section id="seguranca" class="section">
             <div class="section-header">
-                <h2>Arquitetura P2P Pura em 3 Passos</h2>
+                <h2>Arquitetura P2P E2E em 3 Passos</h2>
                 <p>Projetado para máxima velocidade de tela e zero exposição dos seus dados em nuvens de terceiros.</p>
             </div>
 
@@ -197,9 +325,9 @@
                 </article>
                 <article class="card">
                     <div>
-                        <span class="step-number">03 • Direto Entre Micros</span>
+                        <span class="step-number">03 • Direto + Contingência E2E</span>
                         <h3>Latência Mínima Real</h3>
-                        <p>Fechado o túnel P2P, 100% do tráfego flui diretamente entre a internet do técnico e a do cliente.</p>
+                        <p>Priorizamos tráfego direto P2P; quando ambos os lados estão em CGNAT, o fallback criptografado mantém a conexão estável sem ver o conteúdo.</p>
                     </div>
                 </article>
             </div>
@@ -235,12 +363,48 @@
             <strong>ZettiaDesk</strong> • Ecossistema <a href="https://zettia.com.br">Zettia</a> • Software livre derivado do projeto aberto RustDesk (sem vínculo oficial com a marca RustDesk), distribuído sob a licença <strong>GNU Affero General Public License v3.0 (AGPL-3.0)</strong>.
         </p>
         <p style="margin-top: 0.45rem;">
-            <a href="https://github.com/careduvie/zettiadesk" target="_blank" rel="noopener">Código-Fonte &amp; Documentação (GitHub)</a>
+            <a href="termos.html">Termos de Uso (12m / 7d CDC)</a>
             &nbsp;•&nbsp;
-            <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">Licença Integral (AGPL-3.0)</a>
+            <a href="privacidade.html">Privacidade (LGPD)</a>
             &nbsp;•&nbsp;
-            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz?v=1.5.5-3" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz">Pacote Fonte (.tar.gz)</a>
+            <a href="https://licencas.zettia.com.br/painel" target="_blank" rel="noopener">Painel de Licenças</a>
+            &nbsp;•&nbsp;
+            <a href="https://github.com/careduvie/zettiadesk" target="_blank" rel="noopener">GitHub</a>
+            &nbsp;•&nbsp;
+            <a href="LICENSE-AGPL-3.0.txt" target="_blank" rel="noopener">Licença AGPL-3.0</a>
+            &nbsp;•&nbsp;
+            <a href="downloads/ZettiaDesk-Source-AGPLv3.tar.gz?v=1.5.5-3" data-download data-asset="ZettiaDesk-Source-AGPLv3.tar.gz" data-platform="source">Pacote Fonte (.tar.gz)</a>
         </p>
+    </div>
+
+    <div id="pix-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pix-modal-title">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="pix-modal-title" style="margin:0;"><i class="bi bi-heart-fill" style="color:#10b981;"></i> Apoiar o ZettiaDesk</h3>
+                <button type="button" id="close-pix-btn" class="modal-close" aria-label="Fechar">&times;</button>
+            </div>
+            <p style="color:var(--text-muted);font-size:0.86rem;">Escolha ou digite o valor que desejar (a partir de R$ 1,00). O QR Code é gerado na hora para o valor selecionado.</p>
+            <div class="pix-chips">
+                <button type="button" class="pix-chip active" data-valor="8">R$ 8</button>
+                <button type="button" class="pix-chip" data-valor="16">R$ 16</button>
+                <button type="button" class="pix-chip" data-valor="40">R$ 40</button>
+                <button type="button" class="pix-chip" data-valor="80">R$ 80</button>
+            </div>
+            <div class="pix-amount-row">
+                <span style="color:var(--text-muted);font-weight:600;">R$</span>
+                <input id="pix-amount-input" type="number" min="1" max="100000" step="1" value="8" aria-label="Valor em reais">
+                <button type="button" id="pix-generate-btn" class="btn btn-primary btn-sm">Gerar QR</button>
+            </div>
+            <div id="pix-qr-box" class="pix-qr-box">Clique em "Gerar QR" para exibir o código PIX.</div>
+            <div class="pix-copy-row">
+                <input id="pix-payload-input" type="text" readonly placeholder="Código PIX Copia e Cola...">
+                <button type="button" id="pix-copy-btn" class="btn btn-secondary btn-sm">Copiar</button>
+            </div>
+            <p id="pix-feedback" style="font-size:0.8rem;color:#34d399;margin-top:0.5rem;min-height:1.1rem;"></p>
+            <div style="text-align:right;margin-top:0.6rem;">
+                <button type="button" id="close-pix-btn-footer" class="btn btn-secondary btn-sm">Agora não / Fechar</button>
+            </div>
+        </div>
     </div>
 
     <div id="download-toast" class="toast-notice" role="status" aria-live="polite">
@@ -253,6 +417,10 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            const API_BASE = 'https://licencas.zettia.com.br/desk/v1';
+            const formatBRL = (centavos) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+            // Detecção de sistema operacional
             const ua = navigator.userAgent.toLowerCase();
             const osLabel = document.getElementById('detected-os-name');
             const primaryBtn = document.getElementById('primary-download-btn');
@@ -262,6 +430,7 @@
                 osLabel.textContent = 'Linux Debian / Ubuntu / Mint (x64)';
                 primaryBtn.href = 'downloads/zettiadesk.deb?v=1.5.5-3';
                 primaryBtn.dataset.asset = 'zettiadesk.deb';
+                primaryBtn.dataset.platform = 'linux';
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
                 primaryLabel.textContent = 'Baixar para Linux (zettiadesk.deb)';
             } else if (ua.includes('android')) {
@@ -270,6 +439,116 @@
                 osLabel.textContent = 'macOS (Fase 2 em breve)';
             }
 
+            // Toggle Mensal / Anual (-20%)
+            document.querySelectorAll('.billing-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const modo = btn.dataset.billing;
+                    document.querySelectorAll('.billing-btn').forEach((b) => b.classList.toggle('active', b === btn));
+                    document.querySelectorAll('[data-price-mensal]').forEach((el) => {
+                        const val = modo === 'anual' ? el.dataset.priceAnual : el.dataset.priceMensal;
+                        el.innerHTML = `${val} <small>/mês</small>`;
+                    });
+                    document.querySelectorAll('[data-sub-mensal]').forEach((el) => {
+                        el.textContent = modo === 'anual' ? el.dataset.subAnual : el.dataset.subMensal;
+                    });
+                });
+            });
+
+            // Carrega termômetro da meta VPS R$ 3.000,00 (com fallback silencioso)
+            const atualizarMetaVps = (meta) => {
+                if (!meta || typeof meta.arrecadado_centavos !== 'number') return;
+                document.getElementById('vps-arrecadado').textContent = formatBRL(meta.arrecadado_centavos);
+                const pct = Math.max(0, Math.min(100, Number(meta.percentual || 0)));
+                document.getElementById('vps-progress-fill').style.width = `${pct}%`;
+                const qtd = Number(meta.total_apoiadores || 0);
+                document.getElementById('vps-percentual').textContent = `${pct.toFixed(1).replace('.', ',')}% • ${qtd} apoiador(es)`;
+            };
+
+            fetch(`${API_BASE}/public/meta-vps`, { cache: 'no-store' })
+                .then((r) => (r.ok ? r.json() : null))
+                .then(atualizarMetaVps)
+                .catch(() => {});
+
+            // Modal PIX interativo
+            const pixModal = document.getElementById('pix-modal');
+            const pixAmountInput = document.getElementById('pix-amount-input');
+            const pixQrBox = document.getElementById('pix-qr-box');
+            const pixPayloadInput = document.getElementById('pix-payload-input');
+            const pixFeedback = document.getElementById('pix-feedback');
+
+            const renderQrLocal = (payload) => {
+                if (typeof window.qrcode === 'function') {
+                    const qr = window.qrcode(0, 'M');
+                    qr.addData(payload);
+                    qr.make();
+                    pixQrBox.innerHTML = qr.createSvgTag(4, 2);
+                } else {
+                    pixQrBox.textContent = 'QR visual indisponível offline. Use o botão Copiar abaixo.';
+                }
+            };
+
+            const gerarPix = async () => {
+                const reais = Number(String(pixAmountInput.value).replace(',', '.'));
+                if (!Number.isFinite(reais) || reais < 1) {
+                    pixFeedback.textContent = 'Informe um valor válido a partir de R$ 1,00.';
+                    return;
+                }
+                const centavos = Math.round(reais * 100);
+                pixFeedback.textContent = 'Gerando código PIX...';
+                pixQrBox.textContent = 'Gerando QR Code...';
+                try {
+                    const res = await fetch(`${API_BASE}/pix/gerar`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ valor_centavos: centavos, origem: 'portal' }),
+                    });
+                    if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        throw new Error(err.title || 'Serviço PIX ainda não habilitado.');
+                    }
+                    const data = await res.json();
+                    pixPayloadInput.value = data.payload_copia_cola || '';
+                    renderQrLocal(pixPayloadInput.value);
+                    atualizarMetaVps(data.meta_vps);
+                    pixFeedback.textContent = `PIX de ${formatBRL(centavos)} pronto (${data.txid}).`;
+                } catch (e) {
+                    pixQrBox.textContent = 'Serviço PIX temporariamente indisponível. Tente novamente em instantes ou fale conosco pelo WhatsApp.';
+                    pixFeedback.textContent = e.message || '';
+                }
+            };
+
+            const abrirPix = () => {
+                pixModal.classList.add('show');
+                gerarPix();
+            };
+            const fecharPix = () => pixModal.classList.remove('show');
+
+            document.getElementById('open-pix-btn').addEventListener('click', abrirPix);
+            document.getElementById('close-pix-btn').addEventListener('click', fecharPix);
+            document.getElementById('close-pix-btn-footer').addEventListener('click', fecharPix);
+            pixModal.addEventListener('click', (e) => { if (e.target === pixModal) fecharPix(); });
+            document.getElementById('pix-generate-btn').addEventListener('click', gerarPix);
+
+            document.querySelectorAll('.pix-chip').forEach((chip) => {
+                chip.addEventListener('click', () => {
+                    document.querySelectorAll('.pix-chip').forEach((c) => c.classList.toggle('active', c === chip));
+                    pixAmountInput.value = chip.dataset.valor;
+                    gerarPix();
+                });
+            });
+
+            document.getElementById('pix-copy-btn').addEventListener('click', async () => {
+                if (!pixPayloadInput.value) return;
+                try {
+                    await navigator.clipboard.writeText(pixPayloadInput.value);
+                    pixFeedback.textContent = 'Código PIX Copia e Cola copiado!';
+                } catch (_) {
+                    pixPayloadInput.select();
+                    pixFeedback.textContent = 'Selecione e copie o código acima.';
+                }
+            });
+
+            // Downloads com métrica não-bloqueante (LGPD anonimizada no servidor)
             const toast = document.getElementById('download-toast');
             const toastMsg = document.getElementById('download-toast-msg');
             const toastLink = document.getElementById('download-toast-link');
@@ -283,11 +562,30 @@
                 toastTimer = setTimeout(() => toast.classList.remove('show'), 9000);
             };
 
+            const registrarDownload = (plataforma, assetName) => {
+                try {
+                    fetch(`${API_BASE}/public/downloads`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        keepalive: true,
+                        body: JSON.stringify({
+                            plataforma: plataforma || 'desconhecido',
+                            arquivo: assetName || '',
+                            versao: '1.5.5',
+                            referrer: document.referrer || '',
+                        }),
+                    }).catch(() => {});
+                } catch (_) {}
+            };
+
             document.querySelectorAll('a[data-download]').forEach((link) => {
                 link.addEventListener('click', async (event) => {
                     event.preventDefault();
                     const url = link.getAttribute('href');
                     const assetName = link.dataset.asset || '';
+                    const platform = link.dataset.platform || 'desconhecido';
+                    registrarDownload(platform, assetName);
+
                     const freshUrl = new URL(url, window.location.href);
                     freshUrl.searchParams.set('t', String(Date.now()));
 
@@ -321,7 +619,7 @@
                         }
                     }
 
-                    showNotice('Compilação oficial em andamento na nuvem (GitHub Actions). Os instaladores Windows (.exe) e Linux (.deb) levam cerca de 45 minutos no primeiro build e ficarão disponíveis automaticamente aqui assim que finalizarem.');
+                    showNotice('Compilação oficial em andamento na nuvem (GitHub Actions). Os instaladores Windows (.exe) e Linux (.deb) ficarão disponíveis automaticamente aqui assim que finalizarem.');
                 });
             });
         });
