@@ -163,6 +163,27 @@ def patch_hbb_config(config_path: Path, app_name: str) -> None:
     logger.info("config.rs atualizado com injeção por option_env!() e branding '%s'.", app_name)
 
 
+def patch_hbb_log_basename(lib_rs_path: Path, app_name: str) -> None:
+    """Força flexi_logger a usar basename zettiadesk (em vez de rustdesk) nos arquivos .log em todas as plataformas."""
+    if not lib_rs_path.is_file():
+        return
+    content = _read_text(lib_rs_path)
+    if ZETTIA_BRAND_MARKER in content:
+        logger.info("libs/hbb_common/src/lib.rs já possui basename de log customizado (idempotente).")
+        return
+    content = _replace_once(
+        content,
+        r"\.log_to_file\(FileSpec::default\(\)\.directory\(path\)\)",
+        (
+            f"{ZETTIA_BRAND_MARKER}\n"
+            "                    .log_to_file(FileSpec::default().directory(path).basename(config::APP_NAME.read().unwrap().to_lowercase()))"
+        ),
+        "HbbCommonLib.log_basename",
+    )
+    _write_text(lib_rs_path, content)
+    logger.info("Basename de arquivos de log alterado para '%s' em libs/hbb_common/src/lib.rs.", app_name.lower())
+
+
 def patch_client_no_relay(client_path: Path) -> None:
     """Modo estrito opcional: bloqueia fallback para relay (hbbr :21117) retornando mensagem PT-BR."""
     content = _read_text(client_path)
@@ -555,6 +576,25 @@ def patch_windows_branding_and_icons(
             "PortableUI.BORDER_COLOR",
         )
         _write_text(portable_ui, ui_content)
+
+    portable_main = rustdesk_dir / "libs/portable/src/main.rs"
+    if portable_main.is_file():
+        pm_txt = _read_text(portable_main)
+        if ZETTIA_BRAND_MARKER not in pm_txt:
+            pm_txt = _replace_once(
+                pm_txt,
+                r'const APP_PREFIX: &str = "rustdesk";',
+                f'{ZETTIA_BRAND_MARKER}\nconst APP_PREFIX: &str = "{app_slug}";',
+                "PortableMain.APP_PREFIX",
+            )
+            pm_txt = _replace_once(
+                pm_txt,
+                r'const VERIFIED_UPDATE_FILE_PREFIX: &str = "rustdesk-verified-";',
+                f'const VERIFIED_UPDATE_FILE_PREFIX: &str = "{app_slug}-verified-";',
+                "PortableMain.VERIFIED_UPDATE_FILE_PREFIX",
+            )
+            _write_text(portable_main, pm_txt)
+            logger.info("Prefixos de diretório e atualização do portátil alterados para '%s'.", app_slug)
 
     portable_label_src = assets_dir / "portable_label.png"
     portable_label_dst = rustdesk_dir / "libs/portable/src/res/label.png"
@@ -1095,6 +1135,54 @@ def patch_android_branding_and_icons(
             )
             _write_text(boot_receiver_path, br_txt)
 
+    doc_logs_path = rustdesk_dir / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentLogs.kt"
+    if doc_logs_path.is_file():
+        dl_txt = _read_text(doc_logs_path)
+        if ZETTIA_BRAND_MARKER not in dl_txt:
+            dl_txt = _replace_once(
+                dl_txt,
+                r'val name = "rustdesk-\$\{System\.currentTimeMillis\(\)\}-\$\{UUID\.randomUUID\(\)\}\.txt"',
+                f'{ZETTIA_BRAND_MARKER}\n        val name = "{app_slug}-${{System.currentTimeMillis()}}-${{UUID.randomUUID()}}.txt"',
+                "AndroidDocumentLogs.name",
+            )
+            dl_txt = _replace_once(
+                dl_txt,
+                r'private val LOG_NAME = Regex\("rustdesk-\[0-9\]\+-\[0-9a-f-\]\{36\}\\\\\.txt"\)',
+                f'private val LOG_NAME = Regex("{app_slug}-[0-9]+-[0-9a-f-]{{36}}\\\\\\\\.txt")',
+                "AndroidDocumentLogs.regex",
+            )
+            _write_text(doc_logs_path, dl_txt)
+            logger.info("Nome dos arquivos de log Android alterado para '%s-*.txt' em DocumentLogs.kt.", app_slug)
+
+    doc_tree_path = rustdesk_dir / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentTree.kt"
+    if doc_tree_path.is_file():
+        dt_txt = _read_text(doc_tree_path)
+        if ZETTIA_BRAND_MARKER not in dt_txt:
+            dt_txt = _replace_once(
+                dt_txt,
+                r'return "\.rustdesk-\$\{UUID\.randomUUID\(\)\}\.\$purpose\$extension"',
+                f'{ZETTIA_BRAND_MARKER}\n            return ".{app_slug}-${{UUID.randomUUID()}}.$purpose$extension"',
+                "AndroidDocumentTree.tempName",
+            )
+            _write_text(doc_tree_path, dt_txt)
+
+    main_activity_path = rustdesk_dir / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt"
+    if main_activity_path.is_file():
+        ma_txt = _read_text(main_activity_path)
+        if ZETTIA_BRAND_MARKER not in ma_txt:
+            ma_txt = (
+                ma_txt.replace('".rustdesk-import-"', f'".{app_slug}-import-"')
+                .replace('".rustdesk-import-dir-"', f'".{app_slug}-import-dir-"')
+                .replace('".rustdesk-import-backup-"', f'".{app_slug}-import-backup-"')
+            )
+            ma_txt = _replace_once(
+                ma_txt,
+                r"(package com\.carriez\.flutter_hbb\s*\r?\n)",
+                rf"\1{ZETTIA_BRAND_MARKER}\n",
+                "AndroidMainActivity.marker",
+            )
+            _write_text(main_activity_path, ma_txt)
+
     strings_xml_path = rustdesk_dir / "flutter/android/app/src/main/res/values/strings.xml"
     if strings_xml_path.is_file():
         sx_txt = _read_text(strings_xml_path).lstrip("\ufeff")
@@ -1545,6 +1633,7 @@ def apply_all(
         raise BrandingError(f"Diretório do RustDesk não existe: {rustdesk_dir}")
 
     patch_hbb_config(rustdesk_dir / "libs/hbb_common/src/config.rs", app_name)
+    patch_hbb_log_basename(rustdesk_dir / "libs/hbb_common/src/lib.rs", app_name)
     if strict_no_relay:
         patch_client_no_relay(rustdesk_dir / "src/client.rs")
     else:

@@ -100,6 +100,48 @@ class MainService {
     }
 }
 """,
+    "libs/hbb_common/src/lib.rs": """
+pub fn init_log(_is_async: bool, _name: &str) {
+    logger_holder = x
+        .log_to_file(FileSpec::default().directory(path))
+        .write_mode(WriteMode::Direct);
+}
+""",
+    "libs/portable/src/main.rs": """
+const APP_PREFIX: &str = "rustdesk";
+#[cfg(windows)]
+const VERIFIED_UPDATE_FILE_PREFIX: &str = "rustdesk-verified-";
+const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";
+""",
+    "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentLogs.kt": """package com.carriez.flutter_hbb
+
+class DocumentLogs {
+    fun openNext() {
+        val name = "rustdesk-${System.currentTimeMillis()}-${UUID.randomUUID()}.txt"
+    }
+    companion object {
+        private val LOG_NAME = Regex("rustdesk-[0-9]+-[0-9a-f-]{36}\\\\.txt")
+    }
+}
+""",
+    "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentTree.kt": """package com.carriez.flutter_hbb
+
+class DocumentTree {
+    fun tempName() {
+            return ".rustdesk-${UUID.randomUUID()}.$purpose$extension"
+    }
+}
+""",
+    "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt": """package com.carriez.flutter_hbb
+
+class MainActivity {
+    fun tmpPrefixes() = listOf(
+        ".rustdesk-import-",
+        ".rustdesk-import-dir-",
+        ".rustdesk-import-backup-",
+    )
+}
+""",
     "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt": """package com.carriez.flutter_hbb
 
 class BootReceiver {
@@ -549,6 +591,29 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         boot_rec = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt").read_text(encoding="utf-8")
         self.assertIn("ZettiaDesk está ativo", boot_rec)
         self.assertNotIn("RustDesk is Open", boot_rec)
+
+        hbb_lib = (self.root / "libs/hbb_common/src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn(".basename(config::APP_NAME.read().unwrap().to_lowercase())", hbb_lib)
+
+        port_main = (self.root / "libs/portable/src/main.rs").read_text(encoding="utf-8")
+        self.assertIn('const APP_PREFIX: &str = "zettiadesk";', port_main)
+        self.assertIn('const VERIFIED_UPDATE_FILE_PREFIX: &str = "zettiadesk-verified-";', port_main)
+        self.assertIn('const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";', port_main)
+
+        doc_logs = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentLogs.kt").read_text(encoding="utf-8")
+        self.assertIn('val name = "zettiadesk-${System.currentTimeMillis()}-${UUID.randomUUID()}.txt"', doc_logs)
+        self.assertIn('Regex("zettiadesk-[0-9]+-[0-9a-f-]{36}\\\\.txt")', doc_logs)
+        self.assertNotIn('"rustdesk-', doc_logs)
+
+        doc_tree = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentTree.kt").read_text(encoding="utf-8")
+        self.assertIn('return ".zettiadesk-${UUID.randomUUID()}.$purpose$extension"', doc_tree)
+        self.assertNotIn(".rustdesk-", doc_tree)
+
+        main_act = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('".zettiadesk-import-"', main_act)
+        self.assertIn('".zettiadesk-import-dir-"', main_act)
+        self.assertIn('".zettiadesk-import-backup-"', main_act)
+        self.assertNotIn(".rustdesk-import-", main_act)
 
         strings_txt = (self.root / "flutter/android/app/src/main/res/values/strings.xml").read_text(encoding="utf-8")
         ET.fromstring(strings_txt)
