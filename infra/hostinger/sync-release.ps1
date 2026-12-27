@@ -16,25 +16,38 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $DownloadsDir = Join-Path $RepoRoot "web\downloads"
 $DeployScript = Join-Path $PSScriptRoot "deploy-web.ps1"
 $ObsoleteAssets = @("ZettiaDesk-Portable-x64.exe", "ZettiaDesk-x86_64.AppImage", "ZettiaDesk-x86_64.deb")
+$PublicAssets = @("zettiadesk.exe", "zettiadesk.deb", "zettiadesk.apk", "ZettiaDesk-Source-AGPLv3.tar.gz")
+$ExcludedLocalAssets = @("zettiadesk-play.aab")
 
 New-Item -ItemType Directory -Force -Path $DownloadsDir | Out-Null
 
-foreach ($Old in $ObsoleteAssets) {
+foreach ($Old in ($ObsoleteAssets + $ExcludedLocalAssets)) {
     $OldPath = Join-Path $DownloadsDir $Old
     if (Test-Path $OldPath) {
         Remove-Item -Force $OldPath
     }
 }
 
-Write-Host "[Sync] Baixando artefatos da release '$Tag' de $Repo..." -ForegroundColor Cyan
-if ($Tag -eq "latest") {
-    gh release download -R $Repo --pattern "*" --dir $DownloadsDir --clobber
-} else {
-    gh release download $Tag -R $Repo --dir $DownloadsDir --clobber
+Write-Host "[Sync] Baixando artefatos públicos da release '$Tag' de $Repo..." -ForegroundColor Cyan
+$DownloadArgs = @("release", "download")
+if ($Tag -ne "latest") {
+    $DownloadArgs += $Tag
 }
+$DownloadArgs += @("-R", $Repo, "--dir", $DownloadsDir, "--clobber")
+foreach ($Asset in $PublicAssets) {
+    $DownloadArgs += @("--pattern", $Asset)
+}
+& gh @DownloadArgs
 
 if ($LASTEXITCODE -ne 0) {
-    throw "Falha ao baixar artefatos da release no GitHub."
+    throw "Falha ao baixar artefatos públicos da release no GitHub."
+}
+
+foreach ($Asset in $PublicAssets) {
+    $AssetPath = Join-Path $DownloadsDir $Asset
+    if (-not (Test-Path $AssetPath)) {
+        throw "Artefato público esperado não encontrado após download: $AssetPath"
+    }
 }
 
 $EnvFile = Join-Path $RepoRoot ".env"
