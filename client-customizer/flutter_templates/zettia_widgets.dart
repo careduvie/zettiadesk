@@ -629,7 +629,7 @@ class ZettiaUpgradeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Limite de conexões atingido'),
+      title: const Text('Limite de conexões simultâneas'),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -637,7 +637,9 @@ class ZettiaUpgradeDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Seu plano $planoAtual permite até $maxConexoes conexão(ões) ativa(s) simultaneamente.',
+              planoAtual == 'Gratuito'
+                  ? 'O plano Gratuito é liberado permanentemente para 1 conexão ativa por vez. Feche a conexão atual para iniciar outra ou amplie para múltiplos canais simultâneos:'
+                  : 'Seu plano $planoAtual permite até $maxConexoes conexão(ões) ativa(s) simultaneamente.',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),

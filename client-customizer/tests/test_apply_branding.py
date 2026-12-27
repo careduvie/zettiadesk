@@ -121,6 +121,57 @@ class _PermissionCheckerState {
     ]);
   }
 }
+
+class ServiceNotRunningNotification extends StatelessWidget {
+  Widget build(BuildContext context) {
+    return Column(children: [
+            Text(translate("android_start_service_tip"),
+                    style:
+                        const TextStyle(fontSize: 12, color: MyTheme.darkGray))
+                .marginOnly(bottom: 8),
+            ElevatedButton.icon(
+                icon: const Icon(Icons.play_arrow),
+                onPressed: () {
+                  if (gFFI.userModel.userName.value.isEmpty &&
+                      bind.mainGetLocalOption(key: "show-scam-warning") !=
+                          "N") {
+                    showScamWarning(context, serverModel);
+                  } else {
+                    serverModel.toggleService();
+                  }
+                },
+                label: Text(translate("Start service")))
+    ]);
+  }
+}
+""",
+    "flutter/lib/mobile/pages/remote_page.dart": """
+import 'package:flutter/material.dart';
+
+class _RemotePageState {
+  Future<void> dispose() async {
+    removeSharedStates(widget.id);
+    gFFI.chatModel.onVoiceCallClosed("End connection");
+  }
+}
+""",
+    "flutter/lib/mobile/pages/connection_page.dart": """
+import 'package:flutter/material.dart';
+
+class _ConnectionPageState {
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverList(
+            delegate: SliverChildListDelegate([
+          if (!bind.isCustomClient() && !isIOS)
+            Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
+          _buildRemoteIDTextField(),
+        ])),
+      ],
+    );
+  }
+}
 """,
     "flutter/lib/desktop/pages/remote_tab_page.dart": """
 import 'package:flutter/material.dart';
@@ -384,6 +435,17 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
 
         mob_server = (self.root / "flutter/lib/mobile/pages/server_page.dart").read_text(encoding="utf-8")
         self.assertIn("showZettiaAccessibilityDisclosure", mob_server)
+        self.assertIn("Iniciar serviço e gerar ID", mob_server)
+        self.assertNotIn("showScamWarning", mob_server)
+
+        mob_remote = (self.root / "flutter/lib/mobile/pages/remote_page.dart").read_text(encoding="utf-8")
+        self.assertIn("ZettiaLicenseService.instance.encerrarSessaoImediata(widget.id)", mob_remote)
+
+        mob_conn = (self.root / "flutter/lib/mobile/pages/connection_page.dart").read_text(encoding="utf-8")
+        self.assertIn("Receber acesso pelo PC", mob_conn)
+        self.assertIn("Gerar ID", mob_conn)
+        self.assertIn("ID deste aparelho (acesso pelo PC)", mob_conn)
+        self.assertNotIn("_buildUpdateUI", mob_conn)
 
         win_cmake = (self.root / "flutter/windows/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('project(zettiadesk LANGUAGES CXX)', win_cmake)

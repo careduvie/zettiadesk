@@ -298,6 +298,27 @@ def patch_flutter_session_hooks(rustdesk_dir: Path) -> None:
             _write_text(remote_tab, rtab_content)
             logger.info("Hook de encerramento de sessão aplicado em remote_tab_page.dart.")
 
+    mobile_remote = rustdesk_dir / "flutter/lib/mobile/pages/remote_page.dart"
+    if mobile_remote.is_file():
+        mrem_content = _read_text(mobile_remote)
+        if "ZettiaLicenseService.instance.encerrarSessaoImediata" not in mrem_content:
+            mrem_content = _insert_import_once(
+                mrem_content,
+                "import 'package:flutter_hbb/zettiadesk/zettia_license_service.dart';",
+            )
+            mrem_content = _replace_once(
+                mrem_content,
+                r"(    removeSharedStates\(widget\.id\);\s*\n)",
+                (
+                    r"\1"
+                    f"    {ZETTIA_BRAND_MARKER}\n"
+                    "    unawaited(ZettiaLicenseService.instance.encerrarSessaoImediata(widget.id));\n"
+                ),
+                "MobileRemotePage.dispose",
+            )
+            _write_text(mobile_remote, mrem_content)
+            logger.info("Hook de encerramento imediato de sessão aplicado em mobile/pages/remote_page.dart.")
+
 
 def patch_flutter_ui(
     tab_page_path: Path,
@@ -1154,6 +1175,126 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             _write_text(server_path, sv_txt)
             logger.info("Prominent Disclosure de AccessibilityService aplicada em mobile/pages/server_page.dart.")
+        if "Iniciar serviço e gerar ID" not in sv_txt:
+            sv_txt = _replace_once(
+                sv_txt,
+                r'Text\(translate\("android_start_service_tip"\),\s*\n\s*style:\s*\n\s*const TextStyle\(fontSize: 12, color: MyTheme\.darkGray\)\)\s*\n\s*\.marginOnly\(bottom: 8\),\s*\n\s*ElevatedButton\.icon\(\s*\n\s*icon: const Icon\(Icons\.play_arrow\),\s*\n\s*onPressed: \(\) \{\s*\n\s*if \(gFFI\.userModel\.userName\.value\.isEmpty &&\s*\n\s*bind\.mainGetLocalOption\(key: "show-scam-warning"\) !=\s*\n\s*"N"\) \{\s*\n\s*showScamWarning\(context, serverModel\);\s*\n\s*\} else \{\s*\n\s*serverModel\.toggleService\(\);\s*\n\s*\}\s*\n\s*\},\s*\n\s*label: Text\(translate\("Start service"\)\)\)',
+                (
+                    f"{ZETTIA_BRAND_MARKER}\n"
+                    '            const Text(\n'
+                    '              \'Toque abaixo para iniciar o serviço, gerar o ID deste aparelho e permitir acesso remoto pelo PC.\',\n'
+                    '              style: TextStyle(fontSize: 12, color: MyTheme.darkGray),\n'
+                    '            ).marginOnly(bottom: 8),\n'
+                    '            ElevatedButton.icon(\n'
+                    '              icon: const Icon(Icons.play_arrow),\n'
+                    '              onPressed: () => serverModel.toggleService(),\n'
+                    '              label: const Text(\'Iniciar serviço e gerar ID\'),\n'
+                    '            )'
+                ),
+                "MobileServer.startServiceDirect",
+            )
+            _write_text(server_path, sv_txt)
+            logger.info("Botão 'Iniciar serviço e gerar ID' (sem aviso rosa de 12s) aplicado em mobile/pages/server_page.dart.")
+
+    mob_conn_path = rustdesk_dir / "flutter/lib/mobile/pages/connection_page.dart"
+    if mob_conn_path.is_file():
+        mc_txt = _read_text(mob_conn_path)
+        if ZETTIA_BRAND_MARKER not in mc_txt:
+            mc_txt = _insert_import_once(
+                mc_txt,
+                "import 'package:flutter/services.dart';",
+            )
+            id_card_block = (
+                f"          {ZETTIA_BRAND_MARKER}\n"
+                "          if (isAndroid)\n"
+                "            AnimatedBuilder(\n"
+                "              animation: gFFI.serverModel,\n"
+                "              builder: (context, _) {\n"
+                "                final sm = gFFI.serverModel;\n"
+                "                final idTxt = sm.serverId.text.trim();\n"
+                "                return Container(\n"
+                "                  margin: const EdgeInsets.only(top: 6, bottom: 10),\n"
+                "                  padding: const EdgeInsets.all(12),\n"
+                "                  decoration: BoxDecoration(\n"
+                "                    color: const Color(0x1810B981),\n"
+                "                    borderRadius: BorderRadius.circular(12),\n"
+                "                    border: Border.all(color: const Color(0x5510B981)),\n"
+                "                  ),\n"
+                "                  child: sm.isStart\n"
+                "                      ? Row(\n"
+                "                          children: [\n"
+                "                            const Icon(Icons.smartphone, color: Color(0xFF10B981)),\n"
+                "                            const SizedBox(width: 10),\n"
+                "                            Expanded(\n"
+                "                              child: Column(\n"
+                "                                crossAxisAlignment: CrossAxisAlignment.start,\n"
+                "                                children: [\n"
+                "                                  const Text(\n"
+                "                                    'ID deste aparelho (acesso pelo PC)',\n"
+                "                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),\n"
+                "                                  ),\n"
+                "                                  const SizedBox(height: 2),\n"
+                "                                  Text(\n"
+                "                                    idTxt.isEmpty ? 'Gerando...' : idTxt,\n"
+                "                                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),\n"
+                "                                  ),\n"
+                "                                ],\n"
+                "                              ),\n"
+                "                            ),\n"
+                "                            IconButton(\n"
+                "                              tooltip: 'Copiar ID',\n"
+                "                              icon: const Icon(Icons.copy_outlined),\n"
+                "                              onPressed: idTxt.isEmpty\n"
+                "                                  ? null\n"
+                "                                  : () {\n"
+                "                                      Clipboard.setData(ClipboardData(text: idTxt));\n"
+                "                                      showToast(translate('Copied'));\n"
+                "                                    },\n"
+                "                            ),\n"
+                "                          ],\n"
+                "                        )\n"
+                "                      : Row(\n"
+                "                          children: [\n"
+                "                            const Icon(Icons.qr_code_2, color: Color(0xFF10B981)),\n"
+                "                            const SizedBox(width: 10),\n"
+                "                            const Expanded(\n"
+                "                              child: Column(\n"
+                "                                crossAxisAlignment: CrossAxisAlignment.start,\n"
+                "                                children: [\n"
+                "                                  Text(\n"
+                "                                    'Receber acesso pelo PC',\n"
+                "                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),\n"
+                "                                  ),\n"
+                "                                  Text(\n"
+                "                                    'Inicie o serviço para gerar o ID deste aparelho.',\n"
+                "                                    style: TextStyle(fontSize: 11.5),\n"
+                "                                  ),\n"
+                "                                ],\n"
+                "                              ),\n"
+                "                            ),\n"
+                "                            const SizedBox(width: 8),\n"
+                "                            ElevatedButton(\n"
+                "                              onPressed: () {\n"
+                "                                sm.fetchID();\n"
+                "                                sm.toggleService();\n"
+                "                              },\n"
+                "                              child: const Text('Gerar ID'),\n"
+                "                            ),\n"
+                "                          ],\n"
+                "                        ),\n"
+                "                );\n"
+                "              },\n"
+                "            ),\n"
+                "          _buildRemoteIDTextField(),"
+            )
+            mc_txt = _replace_once(
+                mc_txt,
+                r"if \(!bind\.isCustomClient\(\) && !isIOS\)\s*\n\s*Obx\(\(\) => _buildUpdateUI\(stateGlobal\.updateUrl\.value\)\),\s*\n\s*_buildRemoteIDTextField\(\),",
+                id_card_block,
+                "MobileConnection.idCard",
+            )
+            _write_text(mob_conn_path, mc_txt)
+            logger.info("Card 'Gerar ID' / ID do aparelho aplicado em mobile/pages/connection_page.dart.")
 
 
 def apply_all(

@@ -399,6 +399,7 @@ class ZettiaLicenseService extends ChangeNotifier {
   }
 
   /// Valida a cota de conexões simultâneas antes de abrir uma nova aba remota.
+  /// Regra inegociável: a 1ª conexão ativa gratuita nunca trava em nenhuma plataforma.
   /// RN-07: Em caso de timeout ou erro de rede, permite a conexão (suporte emergencial).
   Future<bool> beforeConnect(BuildContext context, String peerId) async {
     final limpo = peerId.replaceAll(' ', '').trim();
@@ -407,12 +408,53 @@ class ZettiaLicenseService extends ChangeNotifier {
     unawaited(registrarRecente(limpo));
 
     if (!apiConfigurada) return true;
-    if (Platform.isAndroid && !state.licenciado && kZettiaPlayStoreFlavor) {
-      // No flavor Google Play, mantém acesso básico sem exibir cobrança externa.
+
+    final uuid = 's_${ZettiaStorage.gerarIdAleatorio(8)}';
+
+    if (Platform.isAndroid) {
+      // Android só mantém 1 sessão remota ativa por vez: limpa qualquer sessão fantasma antes de iniciar.
+      for (final oldPeer in _sessoesPorPeer.keys.toList()) {
+        unawaited(_encerrarSessao(oldPeer));
+      }
+      if (!_state.licenciado && kZettiaPlayStoreFlavor) {
+        return true;
+      }
+      try {
+        final res = await http
+            .post(
+              Uri.parse('$_apiBase/sessoes/iniciar'),
+              headers: _headers(),
+              body: jsonEncode({
+                'sessao_uuid': uuid,
+                'dispositivo_hash': _state.dispositivoHash,
+                'parceiro_hash': limpo.hashCode.toRadixString(16),
+                'plataforma': _plataforma,
+                'versao_app': '1.5.5',
+                'substituir_fantasma': true,
+              }),
+            )
+            .timeout(_timeout);
+        final body = _decodeMap(res.body);
+        if (res.statusCode == 200 && body != null) {
+          _sessoesPorPeer[limpo] = ZettiaActiveSession(
+            sessaoUuid: uuid,
+            peerId: limpo,
+            iniciadaEm: DateTime.now().toUtc(),
+          );
+          _conexoesAtivas = int.tryParse((body['conexoes_ativas'] ?? '1').toString()) ?? 1;
+          notifyListeners();
+        }
+      } catch (_) {}
+      // Android gratuito/base sempre permite a conexão ativa única.
       return true;
     }
 
-    final uuid = 's_${ZettiaStorage.gerarIdAleatorio(8)}';
+    // Desktop: reconexão para o mesmo ID encerra a sessão local anterior para não contar em dobro.
+    if (_sessoesPorPeer.containsKey(limpo)) {
+      await _encerrarSessao(limpo);
+    }
+
+    final bool substituirFantasma = !_state.licenciado && _sessoesPorPeer.isEmpty;
     try {
       final res = await http
           .post(
@@ -424,12 +466,17 @@ class ZettiaLicenseService extends ChangeNotifier {
               'parceiro_hash': limpo.hashCode.toRadixString(16),
               'plataforma': _plataforma,
               'versao_app': '1.5.5',
+              'substituir_fantasma': substituirFantasma,
             }),
           )
           .timeout(_timeout);
 
       final body = _decodeMap(res.body);
       if (res.statusCode == 429 && (body?['motivo'] == 'LIMIT_REACHED')) {
+        // Regra de ouro: nunca bloqueia a 1ª conexão ativa gratuita por resquício no servidor.
+        if (!_state.licenciado && _sessoesPorPeer.isEmpty) {
+          return true;
+        }
         _conexoesAtivas = int.tryParse((body?['conexoes_ativas'] ?? '${_state.maxConexoes}').toString()) ?? _state.maxConexoes;
         notifyListeners();
         if (context.mounted) {
@@ -458,6 +505,13 @@ class ZettiaLicenseService extends ChangeNotifier {
       // RN-07: Nunca bloqueia atendimento por falha momentânea da API.
       return true;
     }
+  }
+
+  /// Chamado diretamente pela tela remota mobile (processo único) ao encerrar a sessão.
+  Future<void> encerrarSessaoImediata(String peerId) async {
+    final limpo = peerId.replaceAll(' ', '').trim();
+    if (limpo.isEmpty) return;
+    await _encerrarSessao(limpo);
   }
 
   /// Chamado pela janela remota (`remote_tab_page.dart`) quando uma aba fecha.
