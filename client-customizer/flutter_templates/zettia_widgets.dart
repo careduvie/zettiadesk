@@ -169,7 +169,10 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
     return AnimatedBuilder(
       animation: ZettiaLicenseService.instance,
       builder: (context, _) {
-        final recentes = ZettiaLicenseService.instance.state.recentes;
+        final svc = ZettiaLicenseService.instance;
+        final recentes = svc.state.recentes;
+        final resumo = svc.resumoCliente;
+        final alerta = resumo.alertaVencimento;
         return Padding(
           padding: const EdgeInsets.only(right: 12, bottom: 8),
           child: Column(
@@ -192,6 +195,40 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
                   const ZettiaPlanPill(),
                 ],
               ),
+              if (resumo.emCarencia || alerta != null) ...[
+                const SizedBox(height: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const ZettiaLicenseDialog(),
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0x22F59E0B),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0x66F59E0B)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.receipt_long_outlined, size: 16, color: Colors.amber),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            resumo.emCarencia
+                                ? 'Plano em carência até ${_formatData(resumo.carenciaAte)}. Clique para pagar via PIX.'
+                                : 'Fatura ${alerta!.numero} (${_formatBRL(alerta.valorCentavos)}) vence em ${_formatData(alerta.vencimentoEm)}.',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const Text('Ver / PIX', style: TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Expanded(
                 child: recentes.isEmpty
@@ -315,6 +352,63 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
   String? _sucesso;
 
   @override
+  void initState() {
+    super.initState();
+    if (ZettiaLicenseService.instance.state.licenciado) {
+      ZettiaLicenseService.instance.obterResumoCliente();
+    }
+  }
+
+  Future<void> _abrirPixFatura(ZettiaFatura fatura) async {
+    try {
+      final pix = await ZettiaLicenseService.instance.gerarPixFatura(fatura.id);
+      if (!mounted) return;
+      if (pix == null || pix.payloadCopiaCola.isEmpty) {
+        setState(() => _erro = 'Não foi possível gerar o PIX desta fatura agora.');
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Pagar Fatura ${fatura.numero}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${_formatBRL(pix.valorCentavos)} • Vencimento ${_formatData(fatura.vencimentoEm)}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: QrImageView(data: pix.payloadCopiaCola, size: 190, backgroundColor: Colors.white),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: pix.payloadCopiaCola));
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Código PIX Copia e Cola copiado!')),
+                  );
+                },
+                icon: const Icon(Icons.copy, size: 16),
+                label: const Text('Copiar PIX Copia e Cola'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Fechar')),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _erro = 'Falha ao consultar o QR Code PIX da fatura.');
+    }
+  }
+
+  @override
   void dispose() {
     _cnpjCtrl.dispose();
     _codigoCtrl.dispose();
@@ -431,6 +525,50 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(_sucesso!, style: const TextStyle(color: _kZettiaEmeraldLight, fontSize: 12)),
+                ),
+              if (st.licenciado)
+                AnimatedBuilder(
+                  animation: svc,
+                  builder: (_, __) {
+                    final faturas = svc.resumoCliente.faturas;
+                    if (faturas.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Minhas Faturas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 6),
+                          ...faturas.take(4).map((f) {
+                            final podePagar = f.status == 'aberta' || f.status == 'vencida';
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${f.numero} • ${_formatBRL(f.valorCentavos)} • ${_formatData(f.vencimentoEm)} (${f.status})',
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                  if (podePagar)
+                                    TextButton(
+                                      onPressed: () => _abrirPixFatura(f),
+                                      child: const Text('Pagar PIX', style: TextStyle(fontSize: 11.5)),
+                                    ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    );
+                  },
                 ),
             ],
           ),

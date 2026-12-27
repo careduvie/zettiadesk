@@ -4,8 +4,8 @@
 flowchart TB
     User["Usuário Final / Técnico"] -->|"1. HTTPS :443<br/>Baixa .exe / .deb / Planos / PIX"| Web["Portal Web<br/>desk.zettia.com.br"]
 
-    subgraph CentralPrivada["Central Multi-Produto Privada (licencas.zettia.com.br — ADR 0003)"]
-        API["Zettia\\Central (PHP 8.2 + SQLite)<br/>• Rotas legadas ERP intactas<br/>• /desk/v1/* (Licenças, Sessões, PIX, Meta, Downloads)<br/>• Painel Admin 2FA TOTP + Consulta CNPJ"]
+    subgraph CentralPrivada["Central Multi-Produto Privada (licencas.zettia.com.br — ADR 0003/0004)"]
+        API["Zettia\\Central (PHP 8.2 + SQLite ESQUEMA[4])<br/>• CRUD Clientes & Sistemas/Módulos (trava histórica)<br/>• Cobranças/Faturas (lote mensal + baixa renova)<br/>• /desk/v1/* + /v1/cliente/* (autoatendimento no app)<br/>• Painel Admin 2FA TOTP / SuperAdmin horário"]
     end
 
     subgraph ServidorSinalizacao["Servidor de Sinalização & Fallback Linux (Podman Rootless)"]

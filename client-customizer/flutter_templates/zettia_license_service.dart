@@ -50,6 +50,52 @@ class ZettiaPixPayload {
   });
 }
 
+class ZettiaFatura {
+  final int id;
+  final String numero;
+  final String competenciaYm;
+  final String descricao;
+  final int valorCentavos;
+  final String vencimentoEm;
+  final String status;
+
+  const ZettiaFatura({
+    required this.id,
+    required this.numero,
+    this.competenciaYm = '',
+    this.descricao = '',
+    required this.valorCentavos,
+    required this.vencimentoEm,
+    required this.status,
+  });
+
+  factory ZettiaFatura.fromJson(Map<String, dynamic> json) {
+    return ZettiaFatura(
+      id: int.tryParse((json['id'] ?? '0').toString()) ?? 0,
+      numero: (json['numero'] ?? '').toString(),
+      competenciaYm: (json['competencia_ym'] ?? '').toString(),
+      descricao: (json['descricao'] ?? '').toString(),
+      valorCentavos: int.tryParse((json['valor_centavos'] ?? '0').toString()) ?? 0,
+      vencimentoEm: (json['vencimento_em'] ?? '').toString(),
+      status: (json['status'] ?? 'aberta').toString(),
+    );
+  }
+}
+
+class ZettiaClienteResumo {
+  final bool emCarencia;
+  final String? carenciaAte;
+  final ZettiaFatura? alertaVencimento;
+  final List<ZettiaFatura> faturas;
+
+  const ZettiaClienteResumo({
+    this.emCarencia = false,
+    this.carenciaAte,
+    this.alertaVencimento,
+    this.faturas = const [],
+  });
+}
+
 class ZettiaActiveSession {
   final String sessaoUuid;
   final String peerId;
@@ -73,6 +119,7 @@ class ZettiaLicenseService extends ChangeNotifier {
 
   ZettiaLocalState _state = const ZettiaLocalState(dispositivoHash: '');
   ZettiaMetaVps _metaVps = const ZettiaMetaVps();
+  ZettiaClienteResumo _resumoCliente = const ZettiaClienteResumo();
   int _conexoesAtivas = 0;
   bool _inicializado = false;
   Timer? _heartbeatTimer;
@@ -81,6 +128,7 @@ class ZettiaLicenseService extends ChangeNotifier {
 
   ZettiaLocalState get state => _state;
   ZettiaMetaVps get metaVps => _metaVps;
+  ZettiaClienteResumo get resumoCliente => _resumoCliente;
   int get conexoesAtivas => _conexoesAtivas;
   bool get apiConfigurada => kZettiaLicenseApiUrl.trim().isNotEmpty;
 
@@ -271,9 +319,83 @@ class ZettiaLicenseService extends ChangeNotifier {
       }
       await _storage.salvar(_state);
       notifyListeners();
+      if (licenciado) {
+        unawaited(obterResumoCliente());
+      }
     } catch (_) {
       // Degradação graciosa: mantém cache local sem travar o app.
     }
+  }
+
+  /// Consulta faturas e alertas de vencimento/carência 100% dentro do aplicativo.
+  Future<ZettiaClienteResumo> obterResumoCliente() async {
+    if (!apiConfigurada || _state.tokenLicenca.isEmpty) {
+      return const ZettiaClienteResumo();
+    }
+    try {
+      final res = await http
+          .get(
+            Uri.parse('$_apiBase/cliente/resumo'),
+            headers: _headers(),
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return _resumoCliente;
+      final body = _decodeMap(res.body);
+      if (body == null) return _resumoCliente;
+
+      final faturasRaw = body['faturas'];
+      final faturas = <ZettiaFatura>[];
+      if (faturasRaw is List) {
+        for (final item in faturasRaw) {
+          if (item is Map<String, dynamic>) {
+            faturas.add(ZettiaFatura.fromJson(item));
+          }
+        }
+      }
+
+      ZettiaFatura? alerta;
+      final rawAlerta = body['alerta_vencimento'];
+      if (rawAlerta is Map<String, dynamic>) {
+        alerta = ZettiaFatura(
+          id: int.tryParse((rawAlerta['fatura_id'] ?? '0').toString()) ?? 0,
+          numero: (rawAlerta['numero'] ?? '').toString(),
+          valorCentavos: int.tryParse((rawAlerta['valor_centavos'] ?? '0').toString()) ?? 0,
+          vencimentoEm: (rawAlerta['vencimento_em'] ?? '').toString(),
+          status: (rawAlerta['status'] ?? 'aberta').toString(),
+        );
+      }
+
+      _resumoCliente = ZettiaClienteResumo(
+        emCarencia: body['em_carencia'] == true,
+        carenciaAte: body['carencia_ate']?.toString(),
+        alertaVencimento: alerta,
+        faturas: faturas,
+      );
+      notifyListeners();
+    } catch (_) {}
+    return _resumoCliente;
+  }
+
+  /// Obtém o QR Code PIX (BR Code EMV) de uma fatura da própria empresa licenciada.
+  Future<ZettiaPixPayload?> gerarPixFatura(int faturaId) async {
+    if (!apiConfigurada || _state.tokenLicenca.isEmpty) return null;
+    final res = await http
+        .post(
+          Uri.parse('$_apiBase/cliente/faturas/$faturaId/pix'),
+          headers: _headers(),
+          body: '{}',
+        )
+        .timeout(_timeout);
+    if (res.statusCode != 200) return null;
+    final body = _decodeMap(res.body);
+    if (body == null) return null;
+    return ZettiaPixPayload(
+      txid: (body['txid'] ?? '').toString(),
+      valorCentavos: int.tryParse((body['valor_centavos'] ?? '0').toString()) ?? 0,
+      payloadCopiaCola: (body['payload_copia_cola'] ?? '').toString(),
+      chavePixMascarada: (body['chave_pix_mascarada'] ?? '').toString(),
+      metaVps: _metaVps,
+    );
   }
 
   /// Valida a cota de conexões simultâneas antes de abrir uma nova aba remota.

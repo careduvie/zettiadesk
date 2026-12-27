@@ -58,3 +58,12 @@
 ## US-008 — Portal Comercial, Transparência, Termos & LGPD
 - **Como** visitante ou gestor, **quero** visualizar planos Opção B (Mensal/Anual -20%), termômetro da meta R$ 3.000,00, modal PIX, Termos de Uso (12 meses / 7 dias CDC) e Política de Privacidade LGPD em `desk.zettia.com.br`, **para** contratar ou apoiar com total confiança.
 - **Prioridade:** `Must`
+
+## US-009 — CRUDs com Trava Histórica, Cobranças e Autoatendimento no App
+- **Como** administrador da Zettia, **quero** gerenciar Clientes (com ou sem ERP), Sistemas/Módulos e Faturas na central `licencas.zettia.com.br`, **para** faturar de forma idempotente e renovar licenças automaticamente na baixa.
+- **Como** cliente licenciado, **quero** consultar minhas faturas e pagar via PIX diretamente dentro do ZettiaDesk (com carência de 5 dias), **para** não precisar de outro login/senha.
+- **Regras de Negócio:**
+  - `RN-13`: Clientes e Sistemas/Módulos com histórico ou vínculos não podem ser excluídos — apenas inativados/reativados.
+  - `RN-14`: Geração mensal de faturas é idempotente por competência; confirmar pagamento estende `valida_ate` automaticamente.
+  - `RN-15`: Documentação viva da central mantida também em `~/zettia-central/docs/` na Hostinger (fora do `public_html`).
+- **Prioridade:** `Must`

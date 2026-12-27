@@ -33,3 +33,5 @@
 | **QA-08** | Apoio PIX R$ 8+ e Meta VPS | App/Portal conectados à API | Alterar valor no modal PIX para R$ 8,00 / R$ 50,00 / R$ 100,00 | QR Code e Copia e Cola válidos e aceitos pelo app bancário; confirmação no painel atualiza meta R$ 3.000,00 |
 | **QA-09** | Resiliência Offline da API | API inacessível ou timeout > 4s | Iniciar conexão remota | App não trava atendimento emergencial e degrada graciosamente |
 | **QA-10** | Cancelamento 7 Dias (CDC) e LGPD | Nova assinatura criada há ≤ 7 dias vs > 7 dias | Acionar cancelamento dentro e fora da janela | Dentro de 7 dias cancela grátis e revoga dispositivos; após 7 dias informa fidelidade de 12 meses |
+| **QA-11** | CRUD Clientes/Produtos com Trava Histórica | Cliente ou produto com vínculo vs sem vínculo | Tentar excluir ambos | Com histórico bloqueia exclusão e oferece Inativar; sem histórico exclui definitivamente |
+| **QA-12** | Faturas, Baixa Renovação e Carência 5d | Assinatura ativa com fatura aberta | Gerar lote 2x, pagar fatura, testar carência e `/v1/cliente/*` | Lote idempotente; baixa renova `valida_ate`; carência 5d exibe aviso PIX no app; cross-tenant bloqueado |
