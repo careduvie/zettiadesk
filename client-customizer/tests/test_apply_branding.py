@@ -235,6 +235,8 @@ class ServiceNotRunningNotification extends StatelessWidget {
     ]);
   }
 }
+
+void showScamWarning(BuildContext context, ServerModel serverModel) {}
 """,
     "flutter/lib/models/server_model.dart": """
 class ServerModel {
@@ -560,7 +562,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("showZettiaAccessibilityDisclosure", mob_server)
         self.assertIn("Iniciar serviço e gerar ID", mob_server)
         self.assertIn("Armazenamento interno do ZettiaDesk", mob_server)
-        self.assertNotIn("showScamWarning", mob_server)
+        self.assertNotIn("showScamWarning(context, serverModel)", mob_server)
         self.assertNotIn("RustDesk storage", mob_server)
 
         srv_model = (self.root / "flutter/lib/models/server_model.dart").read_text(encoding="utf-8")

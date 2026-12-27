@@ -1368,7 +1368,7 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             _write_text(server_path, sv_txt)
             logger.info("Botão 'Iniciar serviço e gerar ID' (sem aviso rosa de 12s) aplicado em mobile/pages/server_page.dart.")
-        if "showScamWarning" in sv_txt:
+        if "showScamWarning(context, serverModel)" in sv_txt:
             sv_txt = _replace_once(
                 sv_txt,
                 r'PermissionRow\(\s*\n\s*translate\("Screen Capture"\),\s*\n\s*serverModel\.mediaOk,\s*\n\s*!serverModel\.mediaOk &&\s*\n\s*gFFI\.userModel\.userName\.value\.isEmpty &&\s*\n\s*bind\.mainGetLocalOption\(key: "show-scam-warning"\) != "N"\s*\n\s*\? \(\) => showScamWarning\(context, serverModel\)\s*\n\s*: serverModel\.toggleService\)',
