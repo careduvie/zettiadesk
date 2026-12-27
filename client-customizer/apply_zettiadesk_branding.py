@@ -219,8 +219,12 @@ def _insert_import_once(content: str, import_line: str) -> str:
     return f"{import_line}\n{content}"
 
 
-def install_zettiadesk_flutter_module(rustdesk_dir: Path, license_api_url: str) -> None:
-    """Copia o módulo auxiliar aberto flutter/lib/zettiadesk/ e injeta ZETTIA_LICENSE_API_URL apenas em build."""
+def install_zettiadesk_flutter_module(
+    rustdesk_dir: Path,
+    license_api_url: str,
+    play_store_flavor: bool = False,
+) -> None:
+    """Copia o módulo auxiliar aberto flutter/lib/zettiadesk/ e injeta ZETTIA_LICENSE_API_URL e flavor."""
     templates_dir = Path(__file__).resolve().parent / "flutter_templates"
     if not templates_dir.is_dir():
         raise BrandingError(f"Diretório de templates Flutter não encontrado: {templates_dir}")
@@ -230,7 +234,10 @@ def install_zettiadesk_flutter_module(rustdesk_dir: Path, license_api_url: str) 
 
     url_limpa = license_api_url.strip().rstrip("/")
     config_tpl = _read_text(templates_dir / "zettia_build_config.dart.tpl")
-    config_out = config_tpl.replace("__ZETTIA_LICENSE_API_URL__", url_limpa)
+    config_out = (
+        config_tpl.replace("__ZETTIA_LICENSE_API_URL__", url_limpa)
+        .replace("__ZETTIA_PLAY_STORE_FLAVOR__", "true" if play_store_flavor else "false")
+    )
     _write_text(target_dir / "zettia_build_config.dart", config_out)
 
     for dart_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
@@ -238,8 +245,9 @@ def install_zettiadesk_flutter_module(rustdesk_dir: Path, license_api_url: str) 
         _write_text(target_dir / dart_file, _read_text(src))
 
     logger.info(
-        "Módulo flutter/lib/zettiadesk/ instalado (API licenças %s).",
-        "configurada via build" if url_limpa else "desabilitada / modo self-hosted",
+        "Módulo flutter/lib/zettiadesk/ instalado (API=%s, flavor=%s).",
+        "build" if url_limpa else "self-hosted",
+        "play" if play_store_flavor else "direct",
     )
 
 
@@ -258,7 +266,7 @@ def patch_flutter_session_hooks(rustdesk_dir: Path) -> None:
             r"(  id = id\.replaceAll\(' ', ''\);\s*\n)",
             (
                 r"\1"
-                "  if (isDesktop && desktopType == DesktopType.main && !isFileTransfer && !isTcpTunneling) {\n"
+                "  if ((isAndroid || (isDesktop && desktopType == DesktopType.main)) && !isFileTransfer && !isTcpTunneling) {\n"
                 "    final zettiaAllowed = await ZettiaLicenseService.instance.beforeConnect(context, id);\n"
                 "    if (!zettiaAllowed) return;\n"
                 "  }\n"
@@ -925,12 +933,222 @@ def patch_linux_branding_and_deb(
     logger.info("Identidade Linux (.desktop, systemd, DEBIAN e build.py) aplicada para '%s'.", app_slug)
 
 
+def patch_android_branding_and_icons(
+    rustdesk_dir: Path,
+    assets_dir: Path,
+    app_name: str,
+) -> None:
+    """Aplica applicationId (preservando namespace JNI), labels, deep link e ícones adaptativos no Android."""
+    app_slug = app_name.lower()
+    gradle_path = rustdesk_dir / "flutter/android/app/build.gradle"
+    manifest_path = rustdesk_dir / "flutter/android/app/src/main/AndroidManifest.xml"
+    if not gradle_path.is_file() or not manifest_path.is_file():
+        return
+
+    gradle_txt = _read_text(gradle_path)
+    if ZETTIA_BRAND_MARKER not in gradle_txt:
+        gradle_txt = _replace_once(
+            gradle_txt,
+            r'applicationId\s+"com\.carriez\.flutter_hbb"',
+            f'{ZETTIA_BRAND_MARKER}\n        applicationId "br.com.zettia.{app_slug}"',
+            "AndroidGradle.applicationId",
+        )
+        _write_text(gradle_path, gradle_txt)
+
+    manifest_txt = _read_text(manifest_path)
+    if "Zettiadesk-Applied" not in manifest_txt:
+        manifest_txt = _replace_once(
+            manifest_txt,
+            r'android:label="RustDesk"',
+            f'android:label="{app_name}"',
+            "AndroidManifest.appLabel",
+        )
+        manifest_txt = _replace_once(
+            manifest_txt,
+            r'android:label="RustDesk Input"',
+            f'android:label="{app_name} Controle Remoto"',
+            "AndroidManifest.inputLabel",
+        )
+        manifest_txt = _replace_once(
+            manifest_txt,
+            r'<data android:scheme="rustdesk" />',
+            f'<data android:scheme="{app_slug}" />',
+            "AndroidManifest.scheme",
+        )
+        manifest_txt = f"<!-- Zettiadesk-Applied GNU AGPL-3.0 -->\n{manifest_txt}"
+        _write_text(manifest_path, manifest_txt)
+
+    ico_src = assets_dir / "app_icon.ico"
+    if not ico_src.is_file():
+        raise BrandingError(f"Ícone obrigatório não encontrado: {ico_src}")
+    png_frames = _extract_pngs_from_ico(ico_src)
+    res_dir = rustdesk_dir / "flutter/android/app/src/main/res"
+
+    def _best(size: int) -> bytes:
+        return png_frames.get(size) or png_frames.get(256) or png_frames[max(png_frames)]
+
+    density_sizes = {
+        "mipmap-mdpi": 48,
+        "mipmap-hdpi": 64,
+        "mipmap-xhdpi": 128,
+        "mipmap-xxhdpi": 256,
+        "mipmap-xxxhdpi": 256,
+    }
+    for folder, size in density_sizes.items():
+        d = res_dir / folder
+        d.mkdir(parents=True, exist_ok=True)
+        payload = _best(size)
+        (d / "ic_launcher.png").write_bytes(payload)
+        (d / "ic_launcher_foreground.png").write_bytes(payload)
+
+    _write_text(
+        res_dir / "values/zettiadesk_colors.xml",
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<resources>\n'
+        '    <color name="zettiadesk_icon_bg">#0F172A</color>\n'
+        '</resources>\n',
+    )
+    adaptive_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/zettiadesk_icon_bg" />\n'
+        '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
+        '</adaptive-icon>\n'
+    )
+    _write_text(res_dir / "mipmap-anydpi-v26/ic_launcher.xml", adaptive_xml)
+    _write_text(res_dir / "mipmap-anydpi-v26/ic_launcher_round.xml", adaptive_xml)
+    logger.info("Identidade Android (applicationId br.com.zettia.%s, labels e ícones adaptativos) aplicada.", app_slug)
+
+
+def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
+    """Adapta UI mobile (oculta servidor manual, Sobre AGPL-3.0/LGPD e Prominent Disclosure AccessibilityService)."""
+    settings_path = rustdesk_dir / "flutter/lib/mobile/pages/settings_page.dart"
+    if settings_path.is_file():
+        st_txt = _read_text(settings_path)
+        if ZETTIA_BRAND_MARKER not in st_txt:
+            st_txt = _insert_import_once(
+                st_txt,
+                "import 'package:flutter_hbb/zettiadesk/zettia_build_config.dart';",
+            )
+            st_txt = _insert_import_once(
+                st_txt,
+                "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+            )
+            st_txt = _replace_once(
+                st_txt,
+                r"const url = 'https://rustdesk\.com/';",
+                f"{ZETTIA_BRAND_MARKER}\nconst url = 'https://desk.zettia.com.br/';",
+                "MobileSettings.url",
+            )
+            st_txt = _replace_once(
+                st_txt,
+                r"_hideServer\s*=\s*\n\s*bind\.mainGetBuildinOption\(key:\s*kOptionHideServerSetting\)\s*==\s*'Y';",
+                "_hideServer = true;",
+                "MobileSettings.hideServer",
+            )
+            about_replacement = (
+                "void showAbout(OverlayDialogManager dialogManager) {\n"
+                "  dialogManager.show((setState, close, context) {\n"
+                "    return CustomAlertDialog(\n"
+                f"      title: const Text('Sobre o {app_name}'),\n"
+                "      content: SingleChildScrollView(\n"
+                "        child: Column(\n"
+                "          mainAxisSize: MainAxisSize.min,\n"
+                "          crossAxisAlignment: CrossAxisAlignment.start,\n"
+                "          children: [\n"
+                "            Text('Versão: $version'),\n"
+                "            const SizedBox(height: 8),\n"
+                "            const Text('Acesso remoto P2P com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
+                "            const SizedBox(height: 8),\n"
+                "            const Text('LGPD: eventuais gravações ficam sempre sob controle e armazenamento próprio do cliente (nunca nos servidores Zettia).', style: TextStyle(fontSize: 12)),\n"
+                "            const SizedBox(height: 8),\n"
+                f"            const Text('Derivado do projeto aberto RustDesk sob GNU AGPL-3.0. Sem afiliação oficial com a marca RustDesk.', style: TextStyle(fontSize: 11.5)),\n"
+                "            const SizedBox(height: 12),\n"
+                "            Wrap(\n"
+                "              spacing: 8,\n"
+                "              runSpacing: 6,\n"
+                "              children: [\n"
+                "                ElevatedButton(\n"
+                "                  onPressed: () {\n"
+                "                    close();\n"
+                "                    showDialog<void>(context: context, builder: (_) => const ZettiaLicenseDialog());\n"
+                "                  },\n"
+                "                  child: const Text('Licença / Plano'),\n"
+                "                ),\n"
+                "                if (!kZettiaPlayStoreFlavor)\n"
+                "                  OutlinedButton(\n"
+                "                    onPressed: () {\n"
+                "                      close();\n"
+                "                      showDialog<void>(context: context, builder: (_) => const ZettiaPixDialog(origem: 'app_rodape'));\n"
+                "                    },\n"
+                "                    child: const Text('Apoiar (PIX)'),\n"
+                "                  ),\n"
+                "                TextButton(\n"
+                "                  onPressed: () => launchUrl(Uri.parse(kZettiaPrivacyUrl)),\n"
+                "                  child: const Text('Privacidade'),\n"
+                "                ),\n"
+                "                TextButton(\n"
+                "                  onPressed: () => launchUrl(Uri.parse('https://github.com/careduvie/zettiadesk')),\n"
+                "                  child: const Text('GitHub (AGPL-3.0)'),\n"
+                "                ),\n"
+                "              ],\n"
+                "            ),\n"
+                "          ],\n"
+                "        ),\n"
+                "      ),\n"
+                "      actions: const [],\n"
+                "    );\n"
+                "  }, clickMaskDismiss: true, backDismiss: true);\n"
+                "}"
+            )
+            st_txt = _replace_once(
+                st_txt,
+                r"void showAbout\(OverlayDialogManager dialogManager\)\s*\{.*?\n\}",
+                about_replacement,
+                "MobileSettings.showAbout",
+                flags=re.DOTALL,
+            )
+            _write_text(settings_path, st_txt)
+            logger.info("Mobile settings_page.dart adaptado para %s.", app_name)
+
+    server_path = rustdesk_dir / "flutter/lib/mobile/pages/server_page.dart"
+    if server_path.is_file():
+        sv_txt = _read_text(server_path)
+        if "showZettiaAccessibilityDisclosure" not in sv_txt:
+            sv_txt = _insert_import_once(
+                sv_txt,
+                "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+            )
+            sv_txt = _replace_once(
+                sv_txt,
+                r'PermissionRow\(\s*\n\s*translate\("Input Control"\),\s*\n\s*serverModel\.inputOk,\s*\n\s*serverModel\.toggleInput,\s*\n\s*\),',
+                (
+                    f"{ZETTIA_BRAND_MARKER}\n"
+                    '          PermissionRow(\n'
+                    '            translate("Input Control"),\n'
+                    '            serverModel.inputOk,\n'
+                    '            () async {\n'
+                    '              if (!serverModel.inputOk) {\n'
+                    '                final ok = await showZettiaAccessibilityDisclosure(context);\n'
+                    '                if (!ok) return;\n'
+                    '              }\n'
+                    '              serverModel.toggleInput();\n'
+                    '            },\n'
+                    '          ),'
+                ),
+                "MobileServer.inputControlDisclosure",
+            )
+            _write_text(server_path, sv_txt)
+            logger.info("Prominent Disclosure de AccessibilityService aplicada em mobile/pages/server_page.dart.")
+
+
 def apply_all(
     rustdesk_dir: Path,
     assets_dir: Path,
     app_name: str,
     strict_no_relay: bool = False,
     license_api_url: str = "",
+    play_store_flavor: bool = False,
 ) -> None:
     """Executa todas as customizações na árvore do RustDesk sem gravar segredos em código-fonte."""
     if not rustdesk_dir.is_dir():
@@ -941,7 +1159,11 @@ def apply_all(
         patch_client_no_relay(rustdesk_dir / "src/client.rs")
     else:
         logger.info("src/client.rs mantido com P2P prioritário + fallback hbbr E2E.")
-    install_zettiadesk_flutter_module(rustdesk_dir, license_api_url)
+    install_zettiadesk_flutter_module(
+        rustdesk_dir,
+        license_api_url,
+        play_store_flavor=play_store_flavor,
+    )
     patch_flutter_theme(rustdesk_dir / "flutter/lib/common.dart")
     patch_flutter_session_hooks(rustdesk_dir)
     patch_flutter_ui(
@@ -952,6 +1174,8 @@ def apply_all(
     )
     patch_windows_branding_and_icons(rustdesk_dir, assets_dir, app_name)
     patch_linux_branding_and_deb(rustdesk_dir, app_name)
+    patch_android_branding_and_icons(rustdesk_dir, assets_dir, app_name)
+    patch_mobile_flutter_ui(rustdesk_dir, app_name)
 
 
 def main() -> None:
@@ -970,6 +1194,11 @@ def main() -> None:
         help="Opcional: URL base da API de licenças (/desk/v1) injetada apenas no build oficial",
     )
     parser.add_argument(
+        "--play-store-flavor",
+        action="store_true",
+        help="Compila em modo Google Play (oculta doação/checkout PIX externo no app)",
+    )
+    parser.add_argument(
         "--strict-no-relay",
         action="store_true",
         help="Opcional: bloqueia fallback para hbbr em request_relay",
@@ -981,6 +1210,7 @@ def main() -> None:
         args.app_name,
         strict_no_relay=args.strict_no_relay,
         license_api_url=args.license_api_url,
+        play_store_flavor=args.play_store_flavor,
     )
 
 

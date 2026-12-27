@@ -84,6 +84,9 @@ class ZettiaSupportFooterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kZettiaPlayStoreFlavor) {
+      return const SizedBox.shrink();
+    }
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => showDialog<void>(
@@ -218,12 +221,17 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
                         Expanded(
                           child: Text(
                             resumo.emCarencia
-                                ? 'Plano em carência até ${_formatData(resumo.carenciaAte)}. Clique para pagar via PIX.'
-                                : 'Fatura ${alerta!.numero} (${_formatBRL(alerta.valorCentavos)}) vence em ${_formatData(alerta.vencimentoEm)}.',
+                                ? (kZettiaPlayStoreFlavor
+                                    ? 'Licença corporativa em carência até ${_formatData(resumo.carenciaAte)}. Consulte o administrador da sua empresa.'
+                                    : 'Plano em carência até ${_formatData(resumo.carenciaAte)}. Clique para pagar via PIX.')
+                                : (kZettiaPlayStoreFlavor
+                                    ? 'Fatura ${alerta!.numero} vence em ${_formatData(alerta.vencimentoEm)}. Consulte sua equipe financeira.'
+                                    : 'Fatura ${alerta!.numero} (${_formatBRL(alerta.valorCentavos)}) vence em ${_formatData(alerta.vencimentoEm)}.'),
                             style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                           ),
                         ),
-                        const Text('Ver / PIX', style: TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.w700)),
+                        if (!kZettiaPlayStoreFlavor)
+                          const Text('Ver / PIX', style: TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ),
@@ -482,9 +490,11 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
                       Text('Garantia grátis 7 dias (CDC) até: ${_formatData(st.arrependimentoAte)}', style: const TextStyle(fontSize: 12)),
                     ] else ...[
                       const SizedBox(height: 4),
-                      const Text(
-                        'Ative seu código corporativo para liberar 3, 5 ou 8+ conexões simultâneas e remover o convite automático pós-sessão.',
-                        style: TextStyle(fontSize: 12),
+                      Text(
+                        kZettiaPlayStoreFlavor
+                            ? 'Ative o código corporativo fornecido pelo administrador da sua empresa.'
+                            : 'Ative seu código corporativo para liberar 3, 5 ou 8+ conexões simultâneas e remover o convite automático pós-sessão.',
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ],
                   ],
@@ -556,7 +566,7 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
                                       style: const TextStyle(fontSize: 11.5),
                                     ),
                                   ),
-                                  if (podePagar)
+                                  if (podePagar && !kZettiaPlayStoreFlavor)
                                     TextButton(
                                       onPressed: () => _abrirPixFatura(f),
                                       child: const Text('Pagar PIX', style: TextStyle(fontSize: 11.5)),
@@ -575,10 +585,11 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
-          child: const Text('Ver Planos'),
-        ),
+        if (!kZettiaPlayStoreFlavor)
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
+            child: const Text('Ver Planos'),
+          ),
         TextButton(
           onPressed: () => launchUrl(Uri.parse(kZettiaTermsUrl)),
           child: const Text('Termos & LGPD'),
@@ -852,4 +863,51 @@ class _ZettiaPixDialogState extends State<ZettiaPixDialog> {
       ],
     );
   }
+}
+
+/// Divulgação Proeminente exigida pela política da Google Play para AccessibilityService.
+Future<bool> showZettiaAccessibilityDisclosure(BuildContext context) async {
+  final accepted = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.accessibility_new, color: _kZettiaEmerald),
+          SizedBox(width: 8),
+          Expanded(child: Text('Permissão de Controle Remoto')),
+        ],
+      ),
+      content: const SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'O ZettiaDesk utiliza a API de Acessibilidade do Android (AccessibilityService) exclusivamente para permitir que o técnico autorizado execute toques, gestos e digitação na sua tela durante uma sessão de suporte remoto iniciada por você.',
+              style: TextStyle(fontSize: 13),
+            ),
+            SizedBox(height: 10),
+            Text(
+              '• Nenhuma informação da sua tela é coletada ou armazenada em servidores da Zettia.\n'
+              '• O controle só funciona enquanto você mantiver o compartilhamento ativo.\n'
+              '• Você pode revogar essa permissão a qualquer momento em Configurações → Acessibilidade.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Entendi, continuar'),
+        ),
+      ],
+    ),
+  );
+  return accepted == true;
 }

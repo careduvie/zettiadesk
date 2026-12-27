@@ -68,6 +68,60 @@ connect(BuildContext context, String id) async {
   id = id.replaceAll(' ', '');
 }
 """,
+    "flutter/android/app/build.gradle": """
+android {
+    namespace "com.carriez.flutter_hbb"
+    defaultConfig {
+        applicationId "com.carriez.flutter_hbb"
+    }
+}
+""",
+    "flutter/android/app/src/main/AndroidManifest.xml": """
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.carriez.flutter_hbb">
+    <application android:label="RustDesk">
+        <service android:name=".InputService" android:label="RustDesk Input" />
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <data android:scheme="rustdesk" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""",
+    "flutter/lib/mobile/pages/settings_page.dart": """
+import 'package:flutter/material.dart';
+
+const url = 'https://rustdesk.com/';
+
+class _SettingsState {
+  void load() {
+    _hideServer =
+        bind.mainGetBuildinOption(key: kOptionHideServerSetting) == 'Y';
+  }
+}
+
+void showAbout(OverlayDialogManager dialogManager) {
+  dialogManager.show((setState, close, context) {
+    return CustomAlertDialog(title: Text('About RustDesk'));
+  }, clickMaskDismiss: true, backDismiss: true);
+}
+""",
+    "flutter/lib/mobile/pages/server_page.dart": """
+import 'package:flutter/material.dart';
+
+class _PermissionCheckerState {
+  Widget build(BuildContext context) {
+    return Column(children: [
+          PermissionRow(
+            translate("Input Control"),
+            serverModel.inputOk,
+            serverModel.toggleInput,
+          ),
+    ]);
+  }
+}
+""",
     "flutter/lib/desktop/pages/remote_tab_page.dart": """
 import 'package:flutter/material.dart';
 
@@ -302,8 +356,28 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
 
         build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
         self.assertIn("const String kZettiaLicenseApiUrl = '';", build_cfg)
+        self.assertIn("const bool kZettiaPlayStoreFlavor = false;", build_cfg)
         for mod_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
             self.assertTrue((self.root / "flutter/lib/zettiadesk" / mod_file).is_file())
+
+        gradle_txt = (self.root / "flutter/android/app/build.gradle").read_text(encoding="utf-8")
+        self.assertIn('namespace "com.carriez.flutter_hbb"', gradle_txt)
+        self.assertIn('applicationId "br.com.zettia.zettiadesk"', gradle_txt)
+
+        manifest_txt = (self.root / "flutter/android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertIn('android:label="ZettiaDesk"', manifest_txt)
+        self.assertIn('android:label="ZettiaDesk Controle Remoto"', manifest_txt)
+        self.assertIn('<data android:scheme="zettiadesk" />', manifest_txt)
+        self.assertTrue((self.root / "flutter/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png").is_file())
+        self.assertTrue((self.root / "flutter/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml").is_file())
+
+        mob_settings = (self.root / "flutter/lib/mobile/pages/settings_page.dart").read_text(encoding="utf-8")
+        self.assertIn("https://desk.zettia.com.br/", mob_settings)
+        self.assertIn("_hideServer = true;", mob_settings)
+        self.assertIn("Sobre o ZettiaDesk", mob_settings)
+
+        mob_server = (self.root / "flutter/lib/mobile/pages/server_page.dart").read_text(encoding="utf-8")
+        self.assertIn("showZettiaAccessibilityDisclosure", mob_server)
 
         win_cmake = (self.root / "flutter/windows/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('project(zettiadesk LANGUAGES CXX)', win_cmake)
@@ -369,9 +443,11 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
             self.assets_dir,
             "ZettiaDesk",
             license_api_url="https://licencas.zettia.com.br/desk/v1/",
+            play_store_flavor=True,
         )
         build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
         self.assertIn("const String kZettiaLicenseApiUrl = 'https://licencas.zettia.com.br/desk/v1';", build_cfg)
+        self.assertIn("const bool kZettiaPlayStoreFlavor = true;", build_cfg)
 
     def test_strict_no_relay_optional_mode(self) -> None:
         apply_all(self.root, self.assets_dir, "ZettiaDesk", strict_no_relay=True)

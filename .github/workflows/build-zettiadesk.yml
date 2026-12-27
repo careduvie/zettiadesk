@@ -19,6 +19,8 @@ env:
   CARGO_EXPAND_VERSION: "1.0.95"
   LLVM_VERSION: "15.0.6"
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  NDK_VERSION: "r28c"
+  CARGO_NDK_VERSION: "3.1.2"
   ZETTIA_APP_NAME: "ZettiaDesk"
   UPSTREAM_TAG: ${{ inputs.rustdesk_tag || '1.5.5' }}
 
@@ -437,9 +439,212 @@ jobs:
           path: dist/zettiadesk.deb
           if-no-files-found: error
 
+  build-android-arm64:
+    name: Build Android (zettiadesk.apk & zettiadesk-play.aab arm64-v8a)
+    needs: [prepare-source-and-bridge]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      VCPKG_ROOT: /opt/artifacts/vcpkg
+      JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    steps:
+      - name: Liberar Espaço em Disco (mantendo Android SDK)
+        run: |
+          sudo rm -rf /opt/ghc /usr/share/dotnet
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            clang cmake curl gcc-multilib git g++ g++-multilib \
+            libayatana-appindicator3-dev libasound2-dev libc6-dev libclang-dev \
+            libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgtk-3-dev libpulse-dev libva-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxdo-dev libxfixes-dev \
+            llvm-dev nasm ninja-build openjdk-17-jdk-headless pkg-config \
+            python3-pip wget
+          python3 -m pip install --user --break-system-packages "cmake==4.3.0"
+          user_base="$(python3 -m site --user-base)"
+          echo "${user_base}/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout ZettiaDesk
+        uses: actions/checkout@v4
+        with:
+          path: zettiadesk
+
+      - name: Checkout RustDesk Upstream
+        uses: actions/checkout@v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ env.UPSTREAM_TAG }}
+          submodules: recursive
+          path: rustdesk
+
+      - name: Aplicar Customização White-Label ZettiaDesk (direct)
+        env:
+          ZETTIA_LICENSE_API_URL: ${{ secrets.ZETTIA_LICENSE_API_URL }}
+        run: |
+          python3 zettiadesk/client-customizer/apply_zettiadesk_branding.py \
+            --rustdesk-dir rustdesk \
+            --assets-dir zettiadesk/client-customizer/assets \
+            --app-name "$ZETTIA_APP_NAME" \
+            --license-api-url "$ZETTIA_LICENSE_API_URL"
+
+      - name: Restaurar Bridge FFI dentro de rustdesk/
+        uses: actions/download-artifact@v4
+        with:
+          name: zettiadesk-bridge
+          path: rustdesk
+
+      - name: Instalar Flutter SDK (${{ env.FLUTTER_VERSION }})
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Aplicar Patch Dropdown Flutter 3.24 (Android)
+        working-directory: rustdesk
+        run: |
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$FLUTTER_ROOT/"
+          pushd "$FLUTTER_ROOT"
+          if git apply --reverse --check flutter_3.24.4_dropdown_menu_enableFilter.diff 2>/dev/null; then
+            echo "Patch Flutter 3.24 ja aplicado no cache (idempotente)."
+          else
+            git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+          fi
+          popd
+
+      - name: Obter Pacotes Flutter
+        working-directory: rustdesk/flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Configurar Android NDK (${{ env.NDK_VERSION }})
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+
+      - name: Configurar vcpkg (Android arm64)
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgDirectory: /opt/artifacts/vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+
+      - name: Cache de Binários vcpkg (Android arm64)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-android-arm64-${{ env.VCPKG_COMMIT_ID }}
+
+      - name: Instalar Dependências Nativas Android via vcpkg
+        working-directory: rustdesk
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: ./flutter/build_android_deps.sh arm64-v8a
+
+      - name: Instalar Rust Toolchain (aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-linux-android
+          components: rustfmt
+
+      - name: Validar Presença dos Secrets de Compilação
+        env:
+          ZETTIA_RENDEZVOUS_SERVER: ${{ secrets.ZETTIA_RENDEZVOUS_SERVER }}
+          ZETTIA_RS_PUB_KEY: ${{ secrets.ZETTIA_RS_PUB_KEY }}
+        run: |
+          if [ -z "$ZETTIA_RENDEZVOUS_SERVER" ] || [ -z "$ZETTIA_RS_PUB_KEY" ]; then
+            echo "::error::Defina os secrets ZETTIA_RENDEZVOUS_SERVER e ZETTIA_RS_PUB_KEY."
+            exit 1
+          fi
+
+      - name: Compilar Core Rust Android (librustdesk.so arm64-v8a)
+        working-directory: rustdesk
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ZETTIA_RENDEZVOUS_SERVER: ${{ secrets.ZETTIA_RENDEZVOUS_SERVER }}
+          ZETTIA_RS_PUB_KEY: ${{ secrets.ZETTIA_RS_PUB_KEY }}
+        run: |
+          cargo install cargo-ndk --version ${{ env.CARGO_NDK_VERSION }} --locked
+          ./flutter/ndk_arm64.sh
+          mkdir -p ./flutter/android/app/src/main/jniLibs/arm64-v8a
+          cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" ./flutter/android/app/src/main/jniLibs/arm64-v8a/
+          cp ./target/aarch64-linux-android/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so
+
+      - name: Configurar Assinatura Android (Keystore fixa ou temporária de teste)
+        working-directory: rustdesk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_STORE_PASSWORD" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > flutter/android/app/zettiadesk-release.jks
+            cat > flutter/android/key.properties <<EOF
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=zettiadesk-release.jks
+          EOF
+            echo "Keystore fixa configurada via GitHub Secrets."
+          else
+            echo "::warning::Secrets ANDROID_KEYSTORE_BASE64/ALIAS/PASSWORD nao definidos. Gerando keystore temporaria apenas para teste (nao usar na Google Play!). Veja docs/devops/google-play.md."
+            TEMP_PASS="temp$(date +%s)zd"
+            keytool -genkeypair -v -keystore flutter/android/app/zettiadesk-release.jks \
+              -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" -alias zettiadesk-temp \
+              -keyalg RSA -keysize 2048 -validity 365 \
+              -dname "CN=ZettiaDesk Test, O=Zettia, C=BR"
+            cat > flutter/android/key.properties <<EOF
+          storePassword=${TEMP_PASS}
+          keyPassword=${TEMP_PASS}
+          keyAlias=zettiadesk-temp
+          storeFile=zettiadesk-release.jks
+          EOF
+          fi
+
+      - name: Compilar zettiadesk.apk (direct) e zettiadesk-play.aab (Google Play)
+        working-directory: rustdesk
+        env:
+          ZETTIA_LICENSE_API_URL: ${{ secrets.ZETTIA_LICENSE_API_URL }}
+        run: |
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" ./flutter/android/gradle.properties
+          mkdir -p ../dist
+
+          # Build 1: APK direto (site desk.zettia.com.br)
+          pushd flutter
+          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../../dist/zettiadesk.apk
+          popd
+
+          # Build 2: AAB Google Play (flavor play, sem cobranca/doacao PIX externa)
+          python3 ../zettiadesk/client-customizer/apply_zettiadesk_branding.py \
+            --rustdesk-dir . \
+            --assets-dir ../zettiadesk/client-customizer/assets \
+            --app-name "$ZETTIA_APP_NAME" \
+            --license-api-url "$ZETTIA_LICENSE_API_URL" \
+            --play-store-flavor
+          pushd flutter
+          flutter build appbundle --release --target-platform android-arm64
+          cp build/app/outputs/bundle/release/app-release.aab ../../dist/zettiadesk-play.aab
+          popd
+          ls -lh ../dist/
+
+      - name: Publicar Artefatos Android (APK e AAB)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZettiaDesk-Android-arm64
+          path: |
+            dist/zettiadesk.apk
+            dist/zettiadesk-play.aab
+          if-no-files-found: error
+
   publish-release:
     name: Publicar GitHub Release Oficial (latest)
-    needs: [prepare-source-and-bridge, build-windows-portable-x64, build-linux-x64]
+    needs: [prepare-source-and-bridge, build-windows-portable-x64, build-linux-x64, build-android-arm64]
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout ZettiaDesk
@@ -455,6 +660,8 @@ jobs:
           mkdir -p release-files
           cp release-artifacts/ZettiaDesk-Windows-x64/zettiadesk.exe release-files/
           cp release-artifacts/ZettiaDesk-Linux-x64/zettiadesk.deb release-files/
+          cp release-artifacts/ZettiaDesk-Android-arm64/zettiadesk.apk release-files/
+          cp release-artifacts/ZettiaDesk-Android-arm64/zettiadesk-play.aab release-files/
           cp release-artifacts/ZettiaDesk-Source-AGPLv3/ZettiaDesk-Source-AGPLv3.tar.gz release-files/
           ls -lh release-files/
 
@@ -463,7 +670,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${UPSTREAM_TAG}-zettiadesk"
-          NOTES="Build oficial do ZettiaDesk baseado no RustDesk ${UPSTREAM_TAG} sob GNU AGPL-3.0. Inclui executável portátil Windows (zettiadesk.exe sem instalação), instalador Linux Debian/Ubuntu/Mint (zettiadesk.deb) e código-fonte correspondente (ZettiaDesk-Source-AGPLv3.tar.gz)."
+          NOTES="Build oficial do ZettiaDesk baseado no RustDesk ${UPSTREAM_TAG} sob GNU AGPL-3.0. Inclui Windows portátil (zettiadesk.exe), Linux (zettiadesk.deb), Android direto (zettiadesk.apk arm64-v8a), Android App Bundle Google Play (zettiadesk-play.aab) e código-fonte correspondente (ZettiaDesk-Source-AGPLv3.tar.gz)."
           if gh release view "$TAG" >/dev/null 2>&1; then
             for old_asset in ZettiaDesk-Portable-x64.exe ZettiaDesk-x86_64.AppImage ZettiaDesk-x86_64.deb; do
               gh release delete-asset "$TAG" "$old_asset" --yes >/dev/null 2>&1 || true

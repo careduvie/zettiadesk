@@ -407,6 +407,10 @@ class ZettiaLicenseService extends ChangeNotifier {
     unawaited(registrarRecente(limpo));
 
     if (!apiConfigurada) return true;
+    if (Platform.isAndroid && !state.licenciado && kZettiaPlayStoreFlavor) {
+      // No flavor Google Play, mantém acesso básico sem exibir cobrança externa.
+      return true;
+    }
 
     final uuid = 's_${ZettiaStorage.gerarIdAleatorio(8)}';
     try {
@@ -496,7 +500,7 @@ class ZettiaLicenseService extends ChangeNotifier {
       _conexoesAtivas = _sessoesPorPeer.length;
       notifyListeners();
 
-      final mostrarModal = body['mostrar_modal_pix'] == true && !_state.licenciado;
+      final mostrarModal = !kZettiaPlayStoreFlavor && body['mostrar_modal_pix'] == true && !_state.licenciado;
       final ctx = _mainContext;
       if (mostrarModal && ctx != null && ctx.mounted) {
         final sugerido = int.tryParse((body['valor_sugerido_centavos'] ?? '800').toString()) ?? 800;

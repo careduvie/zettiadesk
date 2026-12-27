@@ -17,5 +17,5 @@ Oferecer uma ferramenta própria de acesso remoto rápido, leve, madura e segura
 | :--- | :--- | :--- |
 | **Fase 1 (MVP Base)** | Portal `desk.zettia.com.br`, `hbbs` + `hbbr` em Podman rootless, cliente Desktop minimalista e CI em nuvem | **Windows (`.exe` portátil)** e **Linux (`.deb`)** |
 | **Fase A (Comercial & UX/UI Atual)** | Central multi-produto (`licencas.zettia.com.br`), planos Opção B, apoio PIX R$ 8+, meta R$ 3.000, Termos/LGPD e UX Desktop (Recentes, pílula de plano, modal PIX) | **Windows / Linux + Web** |
-| **Fase 2 (Expansão Mobile/Apple)** | Adaptação da UI Mobile (`flutter/lib/mobile/`), APK Android (`arm64-v8a`) e assinatura Apple Developer | **Android (`.apk`)** e **macOS (`.dmg`)** |
+| **Fase 2 (Expansão Mobile/Apple)** | Adaptação da UI Mobile (`flutter/lib/mobile/`), `zettiadesk.apk` (direto) + `zettiadesk-play.aab` (Google Play) com Prominent Disclosure e assinatura Apple Developer | **Android (`.apk`/`.aab`)** e **macOS (`.dmg`)** |
 | **Fase 3 (Escala VPS & MDM)** | Migração para VPS dedicado pós-meta R$ 3.000, validação na borda do relay e camada corporativa MDM separada | **Infraestrutura & Corporativo** |

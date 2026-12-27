@@ -151,13 +151,15 @@
                     <div>
                         <div class="card-top">
                             <div class="card-icon"><i class="bi bi-android2"></i></div>
-                            <span class="badge badge-soon">Em breve • Fase 2</span>
+                            <span class="badge badge-active">Fase 2 • arm64-v8a</span>
                         </div>
-                        <h3>Android</h3>
-                        <p>Receba suporte ou controle estações Windows e Linux pelo celular com a mesma interface limpa e criptografia ponta a ponta.</p>
+                        <h3>Android (APK Direto)</h3>
+                        <p>Receba suporte ou controle estações Windows e Linux pelo celular (<strong>zettiadesk.apk</strong>). No Android 13+, libere <em>Configurações restritas</em> em Informações do app &rarr; menu <strong>⋮</strong> antes de ativar Acessibilidade.</p>
                     </div>
                     <div class="card-actions">
-                        <span class="btn btn-disabled btn-sm">Aguardando Fase 2</span>
+                        <a href="downloads/zettiadesk.apk?v=1.5.5-4" data-download data-asset="zettiadesk.apk" data-platform="android" class="btn btn-primary btn-sm">
+                            <i class="bi bi-download"></i> Baixar zettiadesk.apk
+                        </a>
                     </div>
                 </article>
 
@@ -434,7 +436,12 @@
                 primaryBtn.querySelector('i').className = 'bi bi-ubuntu';
                 primaryLabel.textContent = 'Baixar para Linux (zettiadesk.deb)';
             } else if (ua.includes('android')) {
-                osLabel.textContent = 'Android (Fase 2 em breve)';
+                osLabel.textContent = 'Android (arm64-v8a)';
+                primaryBtn.href = 'downloads/zettiadesk.apk?v=1.5.5-4';
+                primaryBtn.dataset.asset = 'zettiadesk.apk';
+                primaryBtn.dataset.platform = 'android';
+                primaryBtn.querySelector('i').className = 'bi bi-android2';
+                primaryLabel.textContent = 'Baixar para Android (zettiadesk.apk)';
             } else if (ua.includes('mac')) {
                 osLabel.textContent = 'macOS (Fase 2 em breve)';
             }
