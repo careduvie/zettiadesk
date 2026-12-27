@@ -148,8 +148,20 @@ void showAbout(OverlayDialogManager dialogManager) {
 import 'package:flutter/material.dart';
 
 class _PermissionCheckerState {
+  void _pick() {
+    Text(translate('RustDesk storage'));
+  }
+
   Widget build(BuildContext context) {
     return Column(children: [
+          PermissionRow(
+              translate("Screen Capture"),
+              serverModel.mediaOk,
+              !serverModel.mediaOk &&
+                      gFFI.userModel.userName.value.isEmpty &&
+                      bind.mainGetLocalOption(key: "show-scam-warning") != "N"
+                  ? () => showScamWarning(context, serverModel)
+                  : serverModel.toggleService),
           PermissionRow(
             translate("Input Control"),
             serverModel.inputOk,
@@ -179,6 +191,38 @@ class ServiceNotRunningNotification extends StatelessWidget {
                 },
                 label: Text(translate("Start service")))
     ]);
+  }
+}
+""",
+    "flutter/lib/models/server_model.dart": """
+class ServerModel {
+  toggleService() async {
+    if (_isStart) {
+      stopService();
+    } else {
+      if (isAndroid) {
+        try {
+          await AndroidDocuments.requireLogFolder();
+          await showAndroidFileTransferSetup(gFFI);
+        } catch (_) {
+          debugPrint('Folder setup failed; continuing service startup');
+        }
+      }
+      await checkRequestNotificationPermission();
+      if (bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y') {
+        await checkFloatingWindowPermission();
+      }
+      final res = await parent.target?.dialogManager
+          .show<bool>((setState, close, context) {
+        submit() => close(true);
+        return CustomAlertDialog(
+          content: Text(translate("android_service_will_start_tip")),
+        );
+      });
+      if (res == true) {
+        startService();
+      }
+    }
   }
 }
 """,
@@ -473,7 +517,15 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         mob_server = (self.root / "flutter/lib/mobile/pages/server_page.dart").read_text(encoding="utf-8")
         self.assertIn("showZettiaAccessibilityDisclosure", mob_server)
         self.assertIn("Iniciar serviço e gerar ID", mob_server)
+        self.assertIn("Armazenamento interno do ZettiaDesk", mob_server)
         self.assertNotIn("showScamWarning", mob_server)
+        self.assertNotIn("RustDesk storage", mob_server)
+
+        srv_model = (self.root / "flutter/lib/models/server_model.dart").read_text(encoding="utf-8")
+        self.assertIn("AndroidDocuments.workspace(share: true)", srv_model)
+        self.assertNotIn("requireLogFolder", srv_model)
+        self.assertNotIn("showAndroidFileTransferSetup", srv_model)
+        self.assertNotIn("checkFloatingWindowPermission", srv_model)
 
         mob_remote = (self.root / "flutter/lib/mobile/pages/remote_page.dart").read_text(encoding="utf-8")
         self.assertIn("ZettiaLicenseService.instance.encerrarSessaoImediata(widget.id)", mob_remote)

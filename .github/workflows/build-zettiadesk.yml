@@ -663,6 +663,8 @@ jobs:
           cp release-artifacts/ZettiaDesk-Android-arm64/zettiadesk.apk release-files/
           cp release-artifacts/ZettiaDesk-Android-arm64/zettiadesk-play.aab release-files/
           cp release-artifacts/ZettiaDesk-Source-AGPLv3/ZettiaDesk-Source-AGPLv3.tar.gz release-files/
+          (cd release-files && sha256sum zettiadesk.exe zettiadesk.deb zettiadesk.apk ZettiaDesk-Source-AGPLv3.tar.gz > SHA256SUMS.txt)
+          cat release-files/SHA256SUMS.txt
           ls -lh release-files/
 
       - name: Publicar ou Atualizar Release v${{ env.UPSTREAM_TAG }}-zettiadesk

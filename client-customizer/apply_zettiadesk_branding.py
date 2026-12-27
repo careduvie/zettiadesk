@@ -1280,6 +1280,75 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             _write_text(server_path, sv_txt)
             logger.info("Botão 'Iniciar serviço e gerar ID' (sem aviso rosa de 12s) aplicado em mobile/pages/server_page.dart.")
+        if "showScamWarning" in sv_txt:
+            sv_txt = _replace_once(
+                sv_txt,
+                r'PermissionRow\(\s*\n\s*translate\("Screen Capture"\),\s*\n\s*serverModel\.mediaOk,\s*\n\s*!serverModel\.mediaOk &&\s*\n\s*gFFI\.userModel\.userName\.value\.isEmpty &&\s*\n\s*bind\.mainGetLocalOption\(key: "show-scam-warning"\) != "N"\s*\n\s*\? \(\) => showScamWarning\(context, serverModel\)\s*\n\s*: serverModel\.toggleService\)',
+                (
+                    'PermissionRow(\n'
+                    '              translate("Screen Capture"),\n'
+                    '              serverModel.mediaOk,\n'
+                    '              serverModel.toggleService)'
+                ),
+                "MobileServer.screenCaptureDirect",
+            )
+            _write_text(server_path, sv_txt)
+            logger.info("Switch 'Captura de Tela' sem showScamWarning aplicado em mobile/pages/server_page.dart.")
+        if "translate('RustDesk storage')" in sv_txt:
+            sv_txt = sv_txt.replace("translate('RustDesk storage')", f"'Armazenamento interno do {app_name}'")
+            _write_text(server_path, sv_txt)
+            logger.info("Texto 'Armazenamento interno do %s' aplicado em mobile/pages/server_page.dart.", app_name)
+
+    server_model_path = rustdesk_dir / "flutter/lib/models/server_model.dart"
+    if server_model_path.is_file():
+        sm_txt = _read_text(server_model_path)
+        if ZETTIA_BRAND_MARKER not in sm_txt:
+            sm_pattern = (
+                r"    \} else \{\s*\n"
+                r"      if \(isAndroid\) \{\s*\n"
+                r"        try \{\s*\n"
+                r"          await AndroidDocuments\.requireLogFolder\(\);\s*\n"
+                r"          await showAndroidFileTransferSetup\(gFFI\);\s*\n"
+                r"        \} catch \(_\) \{\s*\n"
+                r"          debugPrint\('Folder setup failed; continuing service startup'\);\s*\n"
+                r"        \}\s*\n"
+                r"      \}\s*\n"
+                r"      await checkRequestNotificationPermission\(\);\s*\n"
+                r"      if \(bind\.mainGetLocalOption\(key: kOptionDisableFloatingWindow\) != 'Y'\) \{\s*\n"
+                r"        await checkFloatingWindowPermission\(\);\s*\n"
+                r"      \}\s*\n"
+                r"      final res = await parent\.target\?\.dialogManager\s*\n"
+                r"          \.show<bool>\(\(setState, close, context\) \{.*?"
+                r"      if \(res == true\) \{\s*\n"
+                r"        startService\(\);\s*\n"
+                r"      \}\s*\n"
+                r"    \}"
+            )
+            sm_repl = (
+                "    } else {\n"
+                f"      {ZETTIA_BRAND_MARKER}\n"
+                "      if (isAndroid) {\n"
+                "        try {\n"
+                "          await AndroidDocuments.workspace(share: true);\n"
+                "          await bind.setLocalFlutterOption(\n"
+                "              k: 'android-file-transfer-folder-setup', v: 'Y');\n"
+                "        } catch (_) {\n"
+                "          debugPrint('Workspace auto-setup skipped');\n"
+                "        }\n"
+                "      }\n"
+                "      await checkRequestNotificationPermission();\n"
+                "      await startService();\n"
+                "    }"
+            )
+            sm_txt = _replace_once(
+                sm_txt,
+                sm_pattern,
+                sm_repl,
+                "ServerModel.toggleServiceAutoWorkspace",
+                flags=re.DOTALL,
+            )
+            _write_text(server_model_path, sm_txt)
+            logger.info("Fluxo enxuto (diretório automático, sem sobreposição forçada e sem pop-up redundante) aplicado em server_model.dart.")
 
     mob_conn_path = rustdesk_dir / "flutter/lib/mobile/pages/connection_page.dart"
     if mob_conn_path.is_file():
