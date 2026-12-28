@@ -161,6 +161,91 @@ class ZettiaLicenseFooterButton extends StatelessWidget {
   }
 }
 
+/// Banner discreto exibido quando há nova versão oficial disponível (nunca exibido no flavor Google Play).
+class ZettiaUpdateBanner extends StatefulWidget {
+  const ZettiaUpdateBanner({Key? key}) : super(key: key);
+
+  @override
+  State<ZettiaUpdateBanner> createState() => _ZettiaUpdateBannerState();
+}
+
+class _ZettiaUpdateBannerState extends State<ZettiaUpdateBanner> {
+  @override
+  void initState() {
+    super.initState();
+    ZettiaLicenseService.instance.inicializar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (kZettiaPlayStoreFlavor) {
+      return const SizedBox.shrink();
+    }
+    return AnimatedBuilder(
+      animation: ZettiaLicenseService.instance,
+      builder: (context, _) {
+        final svc = ZettiaLicenseService.instance;
+        final upd = svc.atualizacaoDisponivel;
+        if (upd == null) return const SizedBox.shrink();
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 8, bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0x1E10B981),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x6610B981)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.system_update_alt, size: 18, color: _kZettiaEmeraldLight),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Nova versão do ZettiaDesk disponível (v${upd.version} • build #${upd.buildNumber})',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                    if (upd.notes.isNotEmpty)
+                      Text(
+                        upd.notes,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton(
+                onPressed: () => launchUrl(
+                  Uri.parse(upd.downloadUrl),
+                  mode: LaunchMode.externalApplication,
+                ),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: const Size(0, 30),
+                ),
+                child: const Text('Baixar', style: TextStyle(fontSize: 11.5)),
+              ),
+              IconButton(
+                tooltip: 'Fechar aviso',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                icon: const Icon(Icons.close, size: 16),
+                onPressed: svc.dispensarAtualizacao,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Painel maduro e prático de Conexões Recentes & Favoritos com pílula de plano e selo E2E.
 class ZettiaRecentPeersPanel extends StatefulWidget {
   final Future<void> Function(String peerId) onConnectPeer;
@@ -244,6 +329,7 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
                   const ZettiaPlanPill(),
                 ],
               ),
+              const ZettiaUpdateBanner(),
               if (resumo.emCarencia || alerta != null) ...[
                 const SizedBox(height: 8),
                 InkWell(

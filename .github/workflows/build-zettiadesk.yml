@@ -47,7 +47,9 @@ jobs:
           python3 zettiadesk/client-customizer/apply_zettiadesk_branding.py \
             --rustdesk-dir rustdesk \
             --assets-dir zettiadesk/client-customizer/assets \
-            --app-name "$ZETTIA_APP_NAME"
+            --app-name "$ZETTIA_APP_NAME" \
+            --app-version "$UPSTREAM_TAG" \
+            --build-number "${{ github.run_number }}"
 
       - name: Empacotar Código-Fonte Modificado (Conformidade AGPL-3.0)
         run: |
@@ -160,7 +162,9 @@ jobs:
             --rustdesk-dir rustdesk `
             --assets-dir zettiadesk/client-customizer/assets `
             --app-name "$env:ZETTIA_APP_NAME" `
-            --license-api-url "$env:ZETTIA_LICENSE_API_URL"
+            --license-api-url "$env:ZETTIA_LICENSE_API_URL" `
+            --app-version "$env:UPSTREAM_TAG" `
+            --build-number "${{ github.run_number }}"
 
       - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
@@ -353,7 +357,9 @@ jobs:
             --rustdesk-dir rustdesk \
             --assets-dir zettiadesk/client-customizer/assets \
             --app-name "$ZETTIA_APP_NAME" \
-            --license-api-url "$ZETTIA_LICENSE_API_URL"
+            --license-api-url "$ZETTIA_LICENSE_API_URL" \
+            --app-version "$UPSTREAM_TAG" \
+            --build-number "${{ github.run_number }}"
 
       - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
@@ -487,7 +493,9 @@ jobs:
             --rustdesk-dir rustdesk \
             --assets-dir zettiadesk/client-customizer/assets \
             --app-name "$ZETTIA_APP_NAME" \
-            --license-api-url "$ZETTIA_LICENSE_API_URL"
+            --license-api-url "$ZETTIA_LICENSE_API_URL" \
+            --app-version "$UPSTREAM_TAG" \
+            --build-number "${{ github.run_number }}"
 
       - name: Restaurar Bridge FFI dentro de rustdesk/
         uses: actions/download-artifact@v4
@@ -628,6 +636,8 @@ jobs:
             --assets-dir ../zettiadesk/client-customizer/assets \
             --app-name "$ZETTIA_APP_NAME" \
             --license-api-url "$ZETTIA_LICENSE_API_URL" \
+            --app-version "$UPSTREAM_TAG" \
+            --build-number "${{ github.run_number }}" \
             --play-store-flavor
           pushd flutter
           flutter build appbundle --release --target-platform android-arm64
@@ -666,6 +676,28 @@ jobs:
           cp release-artifacts/ZettiaDesk-Android-arm64/zettiadesk-play.aab release-files/
           cp release-artifacts/ZettiaDesk-Source-AGPLv3/ZettiaDesk-Source-AGPLv3.tar.gz release-files/
           (cd release-files && sha256sum zettiadesk.exe zettiadesk.deb zettiadesk.apk ZettiaDesk-Source-AGPLv3.tar.gz > SHA256SUMS.txt)
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python3 - <<PYEOF
+          import json
+          manifest = {
+              "version": "${UPSTREAM_TAG}",
+              "build_number": int("${{ github.run_number }}"),
+              "tag": "v${UPSTREAM_TAG}-zettiadesk",
+              "published_at": "${PUBLISHED_AT}",
+              "portal_url": "https://desk.zettia.com.br/",
+              "downloads": {
+                  "windows": "https://desk.zettia.com.br/downloads/zettiadesk.exe",
+                  "linux": "https://desk.zettia.com.br/downloads/zettiadesk.deb",
+                  "android": "https://desk.zettia.com.br/downloads/zettiadesk.apk",
+              },
+              "notes": "Melhorias de UX de licença (CPF/CNPJ, aba Licença, botão explícito), card Instalar Windows e aviso automático de nova versão.",
+          }
+          with open("release-files/version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PYEOF
+          python3 -m json.tool release-files/version.json >/dev/null
+          cat release-files/version.json
           cat release-files/SHA256SUMS.txt
           ls -lh release-files/
 

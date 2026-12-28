@@ -245,8 +245,10 @@ def install_zettiadesk_flutter_module(
     rustdesk_dir: Path,
     license_api_url: str,
     play_store_flavor: bool = False,
+    app_version: str = "1.5.5",
+    build_number: int = 0,
 ) -> None:
-    """Copia o módulo auxiliar aberto flutter/lib/zettiadesk/ e injeta ZETTIA_LICENSE_API_URL e flavor."""
+    """Copia o módulo auxiliar aberto flutter/lib/zettiadesk/ e injeta ZETTIA_LICENSE_API_URL, versão e flavor."""
     templates_dir = Path(__file__).resolve().parent / "flutter_templates"
     if not templates_dir.is_dir():
         raise BrandingError(f"Diretório de templates Flutter não encontrado: {templates_dir}")
@@ -255,10 +257,13 @@ def install_zettiadesk_flutter_module(
     target_dir.mkdir(parents=True, exist_ok=True)
 
     url_limpa = license_api_url.strip().rstrip("/")
+    versao_limpa = app_version.strip() or "1.5.5"
     config_tpl = _read_text(templates_dir / "zettia_build_config.dart.tpl")
     config_out = (
         config_tpl.replace("__ZETTIA_LICENSE_API_URL__", url_limpa)
         .replace("__ZETTIA_PLAY_STORE_FLAVOR__", "true" if play_store_flavor else "false")
+        .replace("__ZETTIA_APP_VERSION__", versao_limpa)
+        .replace("__ZETTIA_BUILD_NUMBER__", str(max(0, int(build_number))))
     )
     _write_text(target_dir / "zettia_build_config.dart", config_out)
 
@@ -1516,6 +1521,7 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             id_card_block = (
                 f"          {ZETTIA_BRAND_MARKER}\n"
+                "          const ZettiaUpdateBanner(),\n"
                 "          if (isAndroid)\n"
                 "            AnimatedBuilder(\n"
                 "              animation: gFFI.serverModel,\n"
@@ -1691,6 +1697,8 @@ def apply_all(
     strict_no_relay: bool = False,
     license_api_url: str = "",
     play_store_flavor: bool = False,
+    app_version: str = "1.5.5",
+    build_number: int = 0,
 ) -> None:
     """Executa todas as customizações na árvore do RustDesk sem gravar segredos em código-fonte."""
     if not rustdesk_dir.is_dir():
@@ -1706,6 +1714,8 @@ def apply_all(
         rustdesk_dir,
         license_api_url,
         play_store_flavor=play_store_flavor,
+        app_version=app_version,
+        build_number=build_number,
     )
     patch_flutter_theme(rustdesk_dir / "flutter/lib/common.dart")
     patch_flutter_session_hooks(rustdesk_dir)
@@ -1746,6 +1756,17 @@ def main() -> None:
         help="Compila em modo Google Play (oculta doação/checkout PIX externo no app)",
     )
     parser.add_argument(
+        "--app-version",
+        default=os.environ.get("ZETTIA_APP_VERSION", "1.5.5"),
+        help="Versão base do app (ex.: 1.5.5) injetada em zettia_build_config.dart",
+    )
+    parser.add_argument(
+        "--build-number",
+        type=int,
+        default=int(os.environ.get("ZETTIA_BUILD_NUMBER", "0") or "0"),
+        help="Número sequencial de build (ex.: github.run_number) para aviso de atualização",
+    )
+    parser.add_argument(
         "--strict-no-relay",
         action="store_true",
         help="Opcional: bloqueia fallback para hbbr em request_relay",
@@ -1758,6 +1779,8 @@ def main() -> None:
         strict_no_relay=args.strict_no_relay,
         license_api_url=args.license_api_url,
         play_store_flavor=args.play_store_flavor,
+        app_version=args.app_version,
+        build_number=args.build_number,
     )
 
 

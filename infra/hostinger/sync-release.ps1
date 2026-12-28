@@ -16,7 +16,7 @@ $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $DownloadsDir = Join-Path $RepoRoot "web\downloads"
 $DeployScript = Join-Path $PSScriptRoot "deploy-web.ps1"
 $ObsoleteAssets = @("ZettiaDesk-Portable-x64.exe", "ZettiaDesk-x86_64.AppImage", "ZettiaDesk-x86_64.deb")
-$PublicAssets = @("zettiadesk.exe", "zettiadesk.deb", "zettiadesk.apk", "ZettiaDesk-Source-AGPLv3.tar.gz", "SHA256SUMS.txt")
+$PublicAssets = @("zettiadesk.exe", "zettiadesk.deb", "zettiadesk.apk", "ZettiaDesk-Source-AGPLv3.tar.gz", "SHA256SUMS.txt", "version.json")
 $ExcludedLocalAssets = @("zettiadesk-play.aab")
 
 New-Item -ItemType Directory -Force -Path $DownloadsDir | Out-Null

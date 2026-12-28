@@ -611,6 +611,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("ZettiaLicenseService.instance.encerrarSessaoImediata(widget.id)", mob_remote)
 
         mob_conn = (self.root / "flutter/lib/mobile/pages/connection_page.dart").read_text(encoding="utf-8")
+        self.assertIn("ZettiaUpdateBanner()", mob_conn)
         self.assertIn("Receber acesso pelo PC", mob_conn)
         self.assertIn("Gerar ID", mob_conn)
         self.assertIn("ID deste aparelho (acesso pelo PC)", mob_conn)
@@ -729,10 +730,17 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
             "ZettiaDesk",
             license_api_url="https://licencas.zettia.com.br/desk/v1/",
             play_store_flavor=True,
+            app_version="1.5.5",
+            build_number=42,
         )
         build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
         self.assertIn("const String kZettiaLicenseApiUrl = 'https://licencas.zettia.com.br/desk/v1';", build_cfg)
         self.assertIn("const bool kZettiaPlayStoreFlavor = true;", build_cfg)
+        self.assertIn("const String kZettiaAppVersion = '1.5.5';", build_cfg)
+        self.assertIn("const int kZettiaBuildNumber = 42;", build_cfg)
+        self.assertIn("const String kZettiaVersionCheckUrl = 'https://desk.zettia.com.br/downloads/version.json';", build_cfg)
+        widgets_txt = (self.root / "flutter/lib/zettiadesk/zettia_widgets.dart").read_text(encoding="utf-8")
+        self.assertIn("class ZettiaUpdateBanner", widgets_txt)
 
     def test_strict_no_relay_optional_mode(self) -> None:
         apply_all(self.root, self.assets_dir, "ZettiaDesk", strict_no_relay=True)

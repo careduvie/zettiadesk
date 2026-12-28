@@ -4,6 +4,7 @@ ErrorDocument 404 /404.html
 AddType application/vnd.debian.binary-package .deb
 AddType application/vnd.android.package-archive .apk
 AddType text/plain .txt
+AddType application/json .json
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
@@ -21,6 +22,10 @@ AddType text/plain .txt
 
 <FilesMatch "^\.|\.sql$|\.log$|\.md$">
     Require all denied
+</FilesMatch>
+
+<FilesMatch "^version\.json$">
+    Header set Cache-Control "no-cache, max-age=300"
 </FilesMatch>
 
 <FilesMatch "\.(exe|deb|apk|gz)$">

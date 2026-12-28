@@ -96,6 +96,22 @@ class ZettiaClienteResumo {
   });
 }
 
+class ZettiaUpdateInfo {
+  final String version;
+  final int buildNumber;
+  final String downloadUrl;
+  final String portalUrl;
+  final String notes;
+
+  const ZettiaUpdateInfo({
+    required this.version,
+    required this.buildNumber,
+    required this.downloadUrl,
+    required this.portalUrl,
+    this.notes = '',
+  });
+}
+
 class ZettiaActiveSession {
   final String sessaoUuid;
   final String peerId;
@@ -120,6 +136,8 @@ class ZettiaLicenseService extends ChangeNotifier {
   ZettiaLocalState _state = const ZettiaLocalState(dispositivoHash: '');
   ZettiaMetaVps _metaVps = const ZettiaMetaVps();
   ZettiaClienteResumo _resumoCliente = const ZettiaClienteResumo();
+  ZettiaUpdateInfo? _atualizacaoDisponivel;
+  bool _atualizacaoDispensada = false;
   int _conexoesAtivas = 0;
   bool _inicializado = false;
   Timer? _heartbeatTimer;
@@ -129,6 +147,7 @@ class ZettiaLicenseService extends ChangeNotifier {
   ZettiaLocalState get state => _state;
   ZettiaMetaVps get metaVps => _metaVps;
   ZettiaClienteResumo get resumoCliente => _resumoCliente;
+  ZettiaUpdateInfo? get atualizacaoDisponivel => _atualizacaoDispensada ? null : _atualizacaoDisponivel;
   int get conexoesAtivas => _conexoesAtivas;
   bool get apiConfigurada => kZettiaLicenseApiUrl.trim().isNotEmpty;
 
@@ -151,6 +170,7 @@ class ZettiaLicenseService extends ChangeNotifier {
       unawaited(atualizarStatus());
       unawaited(obterMetaVps());
     }
+    unawaited(verificarAtualizacao());
     _heartbeatTimer?.cancel();
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _enviarHeartbeats();
@@ -159,6 +179,52 @@ class ZettiaLicenseService extends ChangeNotifier {
     _closedWatcherTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _processarEventosDeFechamento();
     });
+  }
+
+  void dispensarAtualizacao() {
+    if (!_atualizacaoDispensada) {
+      _atualizacaoDispensada = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verificarAtualizacao() async {
+    if (kZettiaPlayStoreFlavor || kZettiaBuildNumber <= 0 || kZettiaVersionCheckUrl.trim().isEmpty) {
+      return;
+    }
+    try {
+      final res = await http
+          .get(Uri.parse(kZettiaVersionCheckUrl))
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode != 200) return;
+      final body = _decodeMap(res.body);
+      if (body == null) return;
+      final remoteBuild = int.tryParse((body['build_number'] ?? '0').toString()) ?? 0;
+      if (remoteBuild <= kZettiaBuildNumber) return;
+
+      final portalRaw = (body['portal_url'] ?? 'https://desk.zettia.com.br/').toString();
+      final portalUrl = portalRaw.startsWith('https://desk.zettia.com.br/')
+          ? portalRaw
+          : 'https://desk.zettia.com.br/';
+      final downloads = body['downloads'];
+      String downloadUrl = portalUrl;
+      if (downloads is Map && downloads[_plataforma] is String) {
+        final candidato = (downloads[_plataforma] as String).trim();
+        if (candidato.startsWith('https://desk.zettia.com.br/')) {
+          downloadUrl = candidato;
+        }
+      }
+
+      _atualizacaoDisponivel = ZettiaUpdateInfo(
+        version: (body['version'] ?? kZettiaAppVersion).toString(),
+        buildNumber: remoteBuild,
+        downloadUrl: downloadUrl,
+        portalUrl: portalUrl,
+        notes: (body['notes'] ?? '').toString().trim(),
+      );
+      _atualizacaoDispensada = false;
+      notifyListeners();
+    } catch (_) {}
   }
 
   void registrarContextoPrincipal(BuildContext context) {
@@ -245,7 +311,7 @@ class ZettiaLicenseService extends ChangeNotifier {
               'dispositivo_hash': _state.dispositivoHash,
               'nome_maquina': Platform.localHostname,
               'plataforma': _plataforma,
-              'versao_app': '1.5.5',
+              'versao_app': kZettiaAppVersion,
             }),
           )
           .timeout(_timeout);
@@ -429,7 +495,7 @@ class ZettiaLicenseService extends ChangeNotifier {
                 'dispositivo_hash': _state.dispositivoHash,
                 'parceiro_hash': limpo.hashCode.toRadixString(16),
                 'plataforma': _plataforma,
-                'versao_app': '1.5.5',
+                'versao_app': kZettiaAppVersion,
                 'substituir_fantasma': true,
               }),
             )
@@ -465,7 +531,7 @@ class ZettiaLicenseService extends ChangeNotifier {
               'dispositivo_hash': _state.dispositivoHash,
               'parceiro_hash': limpo.hashCode.toRadixString(16),
               'plataforma': _plataforma,
-              'versao_app': '1.5.5',
+              'versao_app': kZettiaAppVersion,
               'substituir_fantasma': substituirFantasma,
             }),
           )

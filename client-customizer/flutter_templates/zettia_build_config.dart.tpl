@@ -4,6 +4,9 @@
 
 const String kZettiaLicenseApiUrl = '__ZETTIA_LICENSE_API_URL__';
 const bool kZettiaPlayStoreFlavor = __ZETTIA_PLAY_STORE_FLAVOR__;
+const String kZettiaAppVersion = '__ZETTIA_APP_VERSION__';
+const int kZettiaBuildNumber = __ZETTIA_BUILD_NUMBER__;
+const String kZettiaVersionCheckUrl = 'https://desk.zettia.com.br/downloads/version.json';
 const String kZettiaTermsUrl = 'https://desk.zettia.com.br/termos.html';
 const String kZettiaPrivacyUrl = 'https://desk.zettia.com.br/privacidade.html';
 const String kZettiaPortalUrl = 'https://desk.zettia.com.br/#planos';
