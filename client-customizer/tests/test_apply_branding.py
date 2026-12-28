@@ -350,6 +350,27 @@ class _ConnectionTabPageState {
             Divider().paddingOnly(right: 12),
             Expanded(child: PeerTabPage()),
 """,
+    "flutter/lib/desktop/pages/desktop_setting_page.dart": """
+import 'package:flutter/material.dart';
+
+class _DesktopSettingPageState {
+  void _tabs() {
+    switch (tab) {
+      case SettingsTabKey.account:
+        settingTabs.add(
+            _TabInfo(tab, 'Account', Icons.person_outline, Icons.person));
+        break;
+    }
+  }
+  List<Widget> _children() {
+    switch (tab) {
+      case SettingsTabKey.account:
+        children.add(const _Account());
+        break;
+    }
+  }
+}
+""",
     "flutter/windows/CMakeLists.txt": """
 project(rustdesk LANGUAGES CXX)
 set(BINARY_NAME "rustdesk")
@@ -516,11 +537,26 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         home_txt = (self.root / "flutter/lib/desktop/pages/desktop_home_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("loadPowered(context)", home_txt)
         self.assertIn("ZettiaDesk • by Zettia", home_txt)
+        self.assertIn("ZettiaLicenseFooterButton()", home_txt)
         self.assertIn("ZettiaSupportFooterButton()", home_txt)
         self.assertIn("Sobre o ZettiaDesk", home_txt)
         self.assertIn("GNU Affero General Public License v3.0", home_txt)
         self.assertIn("armazenamento próprio do cliente", home_txt)
         self.assertIn("https://github.com/careduvie/zettiadesk", home_txt)
+        self.assertIn("bind.mainGotoInstall()", home_txt)
+        self.assertIn("start_service(true)", home_txt)
+        self.assertIn("bind.mainUpdateMe()", home_txt)
+
+        setting_txt = (self.root / "flutter/lib/desktop/pages/desktop_setting_page.dart").read_text(encoding="utf-8")
+        self.assertIn("ZettiaAccountSettingsPage()", setting_txt)
+        self.assertIn("'Licença'", setting_txt)
+        self.assertNotIn("const _Account()", setting_txt)
+
+        widgets_txt = (self.root / "flutter/lib/zettiadesk/zettia_widgets.dart").read_text(encoding="utf-8")
+        self.assertIn("CPF ou CNPJ", widgets_txt)
+        self.assertIn("conexões simultâneas ilimitadas", widgets_txt)
+        self.assertIn("ZettiaLicenseFooterButton", widgets_txt)
+        self.assertIn("ZettiaAccountSettingsPage", widgets_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("PeerTabPage()", conn_txt)

@@ -32,7 +32,9 @@ class ZettiaPlanPill extends StatelessWidget {
       builder: (context, _) {
         final svc = ZettiaLicenseService.instance;
         final st = svc.state;
-        final label = '${st.planoNome} • ${svc.conexoesAtivas}/${st.maxConexoes}';
+        final label = st.planoCodigo == 'ilimitado'
+            ? '${st.planoNome} • ∞'
+            : '${st.planoNome} • ${svc.conexoesAtivas}/${st.maxConexoes}';
         return InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: () => showDialog<void>(
@@ -111,6 +113,50 @@ class ZettiaSupportFooterButton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Botão explícito no rodapé para ativação ou consulta de licença ZettiaDesk.
+class ZettiaLicenseFooterButton extends StatelessWidget {
+  const ZettiaLicenseFooterButton({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ZettiaLicenseService.instance,
+      builder: (context, _) {
+        final licenciado = ZettiaLicenseService.instance.state.licenciado;
+        return InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => const ZettiaLicenseDialog(),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  licenciado ? Icons.verified_user_outlined : Icons.vpn_key_outlined,
+                  size: 14,
+                  color: licenciado ? _kZettiaEmeraldLight : _kZettiaEmerald,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  licenciado ? 'Minha Licença' : 'Ativar Licença',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: licenciado ? _kZettiaEmeraldLight : _kZettiaEmerald,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -343,15 +389,22 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
   }
 }
 
-/// Diálogo de ativação e consulta de licença por CNPJ + Código (12m / 7d CDC / LGPD).
-class ZettiaLicenseDialog extends StatefulWidget {
-  const ZettiaLicenseDialog({Key? key}) : super(key: key);
+/// Painel reutilizável de ativação e consulta de licença por CPF/CNPJ + Código (12m / 7d CDC / LGPD).
+class ZettiaLicensePanel extends StatefulWidget {
+  final bool inDialog;
+  final VoidCallback? onClose;
+
+  const ZettiaLicensePanel({
+    Key? key,
+    this.inDialog = true,
+    this.onClose,
+  }) : super(key: key);
 
   @override
-  State<ZettiaLicenseDialog> createState() => _ZettiaLicenseDialogState();
+  State<ZettiaLicensePanel> createState() => _ZettiaLicensePanelState();
 }
 
-class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
+class _ZettiaLicensePanelState extends State<ZettiaLicensePanel> {
   final _cnpjCtrl = TextEditingController();
   final _codigoCtrl = TextEditingController();
   bool _aceiteLgpd = true;
@@ -451,7 +504,176 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
   @override
   Widget build(BuildContext context) {
     final svc = ZettiaLicenseService.instance;
-    final st = svc.state;
+    return AnimatedBuilder(
+      animation: svc,
+      builder: (context, _) {
+        final st = svc.state;
+        final ilimitado = st.planoCodigo == 'ilimitado';
+        final conexoesTexto = ilimitado
+            ? 'conexões simultâneas ilimitadas'
+            : '${st.maxConexoes} conexão(ões) simultânea(s)';
+        final faturas = svc.resumoCliente.faturas;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0x1410B981),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0x4410B981)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Plano atual: ${st.planoNome} ($conexoesTexto)',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (st.licenciado) ...[
+                    const SizedBox(height: 4),
+                    Text('CPF/CNPJ: ${st.cnpjMascarado} • ${st.razaoSocial}', style: const TextStyle(fontSize: 12)),
+                    Text('Vigência até: ${_formatData(st.validaAte)}', style: const TextStyle(fontSize: 12)),
+                    if (!ilimitado) ...[
+                      Text('Fidelidade 12 meses até: ${_formatData(st.fidelidadeAte)}', style: const TextStyle(fontSize: 12)),
+                      Text('Garantia grátis 7 dias (CDC) até: ${_formatData(st.arrependimentoAte)}', style: const TextStyle(fontSize: 12)),
+                    ],
+                  ] else ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      kZettiaPlayStoreFlavor
+                          ? 'Ative o código corporativo fornecido pelo administrador da sua empresa.'
+                          : 'Ative seu código corporativo para liberar 3, 5 ou 8+ conexões simultâneas e remover o convite automático pós-sessão.',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _cnpjCtrl,
+              decoration: const InputDecoration(
+                labelText: 'CPF ou CNPJ',
+                hintText: '000.000.000-00 ou 00.000.000/0000-00',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _codigoCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Código de ativação',
+                hintText: 'XXXX-XXXX-XXXX-XXXX',
+              ),
+            ),
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _aceiteLgpd,
+              onChanged: (v) => setState(() => _aceiteLgpd = v == true),
+              title: const Text(
+                'Estou ciente dos Termos (12 meses / 7 dias CDC), LGPD e que gravações ou atos praticados no acesso remoto são de minha exclusiva responsabilidade.',
+                style: TextStyle(fontSize: 11.5),
+              ),
+            ),
+            if (_erro != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_erro!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              ),
+            if (_sucesso != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(_sucesso!, style: const TextStyle(color: _kZettiaEmeraldLight, fontSize: 12)),
+              ),
+            if (st.licenciado && faturas.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Minhas Faturas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    ...faturas.take(4).map((f) {
+                      final podePagar = f.status == 'aberta' || f.status == 'vencida';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${f.numero} • ${_formatBRL(f.valorCentavos)} • ${_formatData(f.vencimentoEm)} (${f.status})',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            if (podePagar && !kZettiaPlayStoreFlavor)
+                              TextButton(
+                                onPressed: () => _abrirPixFatura(f),
+                                child: const Text('Pagar PIX', style: TextStyle(fontSize: 11.5)),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                if (!kZettiaPlayStoreFlavor)
+                  TextButton(
+                    onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
+                    child: const Text('Ver Planos'),
+                  ),
+                TextButton(
+                  onPressed: () => launchUrl(Uri.parse(kZettiaTermsUrl)),
+                  child: const Text('Termos & LGPD'),
+                ),
+                if (st.licenciado)
+                  TextButton(
+                    onPressed: () async {
+                      await svc.desconectarLicenca();
+                      if (widget.inDialog && widget.onClose != null && mounted) {
+                        widget.onClose!();
+                      }
+                    },
+                    child: const Text('Desconectar'),
+                  ),
+                ElevatedButton(
+                  onPressed: _carregando ? null : _ativar,
+                  child: Text(_carregando ? 'Ativando...' : 'Ativar Licença'),
+                ),
+                if (widget.inDialog && widget.onClose != null)
+                  TextButton(
+                    onPressed: widget.onClose,
+                    child: const Text('Fechar'),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Diálogo de ativação e consulta de licença por CPF/CNPJ + Código (12m / 7d CDC / LGPD).
+class ZettiaLicenseDialog extends StatelessWidget {
+  const ZettiaLicenseDialog({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
     return AlertDialog(
       title: const Row(
         children: [
@@ -463,154 +685,44 @@ class _ZettiaLicenseDialogState extends State<ZettiaLicenseDialog> {
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0x1410B981),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0x4410B981)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Plano atual: ${st.planoNome} (${st.maxConexoes} conexão(ões) simultânea(s))',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    if (st.licenciado) ...[
-                      const SizedBox(height: 4),
-                      Text('CNPJ: ${st.cnpjMascarado} • ${st.razaoSocial}', style: const TextStyle(fontSize: 12)),
-                      Text('Vigência até: ${_formatData(st.validaAte)}', style: const TextStyle(fontSize: 12)),
-                      Text('Fidelidade 12 meses até: ${_formatData(st.fidelidadeAte)}', style: const TextStyle(fontSize: 12)),
-                      Text('Garantia grátis 7 dias (CDC) até: ${_formatData(st.arrependimentoAte)}', style: const TextStyle(fontSize: 12)),
-                    ] else ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        kZettiaPlayStoreFlavor
-                            ? 'Ative o código corporativo fornecido pelo administrador da sua empresa.'
-                            : 'Ative seu código corporativo para liberar 3, 5 ou 8+ conexões simultâneas e remover o convite automático pós-sessão.',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _cnpjCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'CNPJ da empresa',
-                  hintText: '00.000.000/0000-00',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _codigoCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Código de ativação',
-                  hintText: 'XXXX-XXXX-XXXX-XXXX',
-                ),
-              ),
-              const SizedBox(height: 10),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _aceiteLgpd,
-                onChanged: (v) => setState(() => _aceiteLgpd = v == true),
-                title: const Text(
-                  'Estou ciente dos Termos (12 meses / 7 dias CDC), LGPD e que gravações ou atos praticados no acesso remoto são de minha exclusiva responsabilidade.',
-                  style: TextStyle(fontSize: 11.5),
-                ),
-              ),
-              if (_erro != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(_erro!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
-                ),
-              if (_sucesso != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(_sucesso!, style: const TextStyle(color: _kZettiaEmeraldLight, fontSize: 12)),
-                ),
-              if (st.licenciado)
-                AnimatedBuilder(
-                  animation: svc,
-                  builder: (_, __) {
-                    final faturas = svc.resumoCliente.faturas;
-                    if (faturas.isEmpty) return const SizedBox.shrink();
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Minhas Faturas', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 6),
-                          ...faturas.take(4).map((f) {
-                            final podePagar = f.status == 'aberta' || f.status == 'vencida';
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: Colors.grey.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${f.numero} • ${_formatBRL(f.valorCentavos)} • ${_formatData(f.vencimentoEm)} (${f.status})',
-                                      style: const TextStyle(fontSize: 11.5),
-                                    ),
-                                  ),
-                                  if (podePagar && !kZettiaPlayStoreFlavor)
-                                    TextButton(
-                                      onPressed: () => _abrirPixFatura(f),
-                                      child: const Text('Pagar PIX', style: TextStyle(fontSize: 11.5)),
-                                    ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-            ],
+          child: ZettiaLicensePanel(
+            inDialog: true,
+            onClose: () => Navigator.of(context).pop(),
           ),
         ),
       ),
-      actions: [
-        if (!kZettiaPlayStoreFlavor)
-          TextButton(
-            onPressed: () => launchUrl(Uri.parse(kZettiaPortalUrl)),
-            child: const Text('Ver Planos'),
-          ),
-        TextButton(
-          onPressed: () => launchUrl(Uri.parse(kZettiaTermsUrl)),
-          child: const Text('Termos & LGPD'),
+    );
+  }
+}
+
+/// Aba "Licença" dentro de Configurações do Desktop (substitui a aba legada Conta do RustDesk Pro).
+class ZettiaAccountSettingsPage extends StatelessWidget {
+  const ZettiaAccountSettingsPage({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.verified_user_outlined, color: _kZettiaEmerald, size: 22),
+                SizedBox(width: 8),
+                Text(
+                  'Licença & Plano ZettiaDesk',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            SizedBox(height: 16),
+            ZettiaLicensePanel(inDialog: false),
+          ],
         ),
-        if (st.licenciado)
-          TextButton(
-            onPressed: () async {
-              await svc.desconectarLicenca();
-              if (context.mounted) Navigator.of(context).pop();
-            },
-            child: const Text('Desconectar'),
-          ),
-        ElevatedButton(
-          onPressed: _carregando ? null : _ativar,
-          child: Text(_carregando ? 'Ativando...' : 'Ativar Licença'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Fechar'),
-        ),
-      ],
+      ),
     );
   }
 }

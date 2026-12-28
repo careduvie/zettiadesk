@@ -252,7 +252,7 @@ class ZettiaLicenseService extends ChangeNotifier {
 
       final body = _decodeMap(res.body);
       if (res.statusCode != 200 || body == null || (body['token'] ?? '').toString().isEmpty) {
-        return (body?['title'] ?? 'CNPJ ou código de ativação não aceito.').toString();
+        return (body?['title'] ?? 'CPF/CNPJ ou código de ativação não aceito.').toString();
       }
 
       _state = _state.copyWith(

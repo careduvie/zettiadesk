@@ -395,6 +395,7 @@ def patch_flutter_ui(
             "                    crossAxisAlignment: WrapCrossAlignment.center,\n"
             "                    spacing: 8,\n"
             "                    children: [\n"
+            "                      const ZettiaLicenseFooterButton(),\n"
             "                      const ZettiaSupportFooterButton(),\n"
             "                      InkWell(\n"
             "                        borderRadius: BorderRadius.circular(8),\n"
@@ -474,7 +475,43 @@ def patch_flutter_ui(
         home_content = _replace_once(
             home_content,
             r"(Widget buildHelpCards\(String updateUrl\) \{\s*\n)",
-            f"\\1    {ZETTIA_BRAND_MARKER}\n    return const SizedBox.shrink();\n",
+            (
+                f"\\1    {ZETTIA_BRAND_MARKER}\n"
+                "    if (isWindows && !bind.isDisableInstallation()) {\n"
+                "      if (bind.mainIsInstalled() &&\n"
+                "          !bind.isOutgoingOnly() &&\n"
+                "          !mainGetBoolOptionSync(kOptionStopService) &&\n"
+                "          !bind.mainIsInstalledDaemon(prompt: false)) {\n"
+                "        return buildInstallCard('', 'install_daemon_tip', 'Install', () async {\n"
+                "          await rustDeskWinManager.closeAllSubWindows();\n"
+                "          await start_service(true);\n"
+                "        });\n"
+                "      }\n"
+                "      if (!bind.mainIsInstalled()) {\n"
+                "        return buildInstallCard(\n"
+                "          '',\n"
+                "          bind.isOutgoingOnly() ? '' : 'install_tip',\n"
+                "          'Install',\n"
+                "          () async {\n"
+                "            await rustDeskWinManager.closeAllSubWindows();\n"
+                "            bind.mainGotoInstall();\n"
+                "          },\n"
+                "        );\n"
+                "      }\n"
+                "      if (bind.mainIsInstalledLowerVersion()) {\n"
+                "        return buildInstallCard(\n"
+                "          'Status',\n"
+                "          'Your installation is lower version.',\n"
+                "          'Click to upgrade',\n"
+                "          () async {\n"
+                "            await rustDeskWinManager.closeAllSubWindows();\n"
+                "            bind.mainUpdateMe();\n"
+                "          },\n"
+                "        );\n"
+                "      }\n"
+                "    }\n"
+                "    return const SizedBox.shrink();\n"
+            ),
             "DesktopHomePage.buildHelpCards",
         )
         _write_text(home_page_path, home_content)
@@ -502,6 +539,33 @@ def patch_flutter_ui(
         )
         _write_text(connection_page_path, conn_content)
         logger.info("Painel ZettiaRecentPeersPanel aplicado em connection_page.dart.")
+
+
+def patch_desktop_setting_page(setting_page_path: Path) -> None:
+    """Substitui a aba legada 'Account' (RustDesk Pro) pela tela nativa ZettiaAccountSettingsPage."""
+    if not setting_page_path.is_file():
+        return
+    st_txt = _read_text(setting_page_path)
+    if ZETTIA_BRAND_MARKER in st_txt:
+        return
+    st_txt = _insert_import_once(
+        st_txt,
+        "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
+    )
+    st_txt = _replace_once(
+        st_txt,
+        r"_TabInfo\(tab,\s*'Account',\s*Icons\.person_outline,\s*Icons\.person\)",
+        "_TabInfo(tab, 'Licença', Icons.verified_user_outlined, Icons.verified_user)",
+        "DesktopSettingPage.accountTabInfo",
+    )
+    st_txt = _replace_once(
+        st_txt,
+        r"children\.add\(const _Account\(\)\);",
+        f"{ZETTIA_BRAND_MARKER}\n          children.add(const ZettiaAccountSettingsPage());",
+        "DesktopSettingPage.accountTabBody",
+    )
+    _write_text(setting_page_path, st_txt)
+    logger.info("Aba 'Conta' substituída por 'Licença' (ZettiaAccountSettingsPage) em desktop_setting_page.dart.")
 
 
 def patch_windows_branding_and_icons(
@@ -1650,6 +1714,9 @@ def apply_all(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_home_page.dart",
         rustdesk_dir / "flutter/lib/desktop/pages/connection_page.dart",
         app_name,
+    )
+    patch_desktop_setting_page(
+        rustdesk_dir / "flutter/lib/desktop/pages/desktop_setting_page.dart",
     )
     patch_windows_branding_and_icons(rustdesk_dir, assets_dir, app_name)
     patch_linux_branding_and_deb(rustdesk_dir, app_name)
