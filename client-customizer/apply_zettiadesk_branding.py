@@ -135,6 +135,15 @@ def patch_hbb_config(config_path: Path, app_name: str) -> None:
         r"(pub fn get_rendezvous_server\(\) -> String \{\s*\n)",
         (
             r"\1"
+            "        let custom = Config::get_option(\"custom-rendezvous-server\");\n"
+            "        let custom_host = custom.split(':').next().unwrap_or(\"\").trim().to_ascii_lowercase();\n"
+            "        if !custom.is_empty() && custom_host.ends_with(\".zettia.com.br\") {\n"
+            "            let mut s = custom;\n"
+            "            if !s.contains(':') {\n"
+            "                s = format!(\"{s}:{RENDEZVOUS_PORT}\");\n"
+            "            }\n"
+            "            return s;\n"
+            "        }\n"
             "        let mut forced = PROD_RENDEZVOUS_SERVER.read().unwrap().clone();\n"
             "        if !forced.is_empty() {\n"
             "            if !forced.contains(':') {\n"
@@ -151,6 +160,11 @@ def patch_hbb_config(config_path: Path, app_name: str) -> None:
         r"(pub fn get_rendezvous_servers\(\) -> Vec<String> \{\s*\n)",
         (
             r"\1"
+            "        let custom = Config::get_option(\"custom-rendezvous-server\");\n"
+            "        let custom_host = custom.split(':').next().unwrap_or(\"\").trim().to_ascii_lowercase();\n"
+            "        if !custom.is_empty() && custom_host.ends_with(\".zettia.com.br\") {\n"
+            "            return vec![custom];\n"
+            "        }\n"
             "        let forced = PROD_RENDEZVOUS_SERVER.read().unwrap().clone();\n"
             "        if !forced.is_empty() {\n"
             "            return vec![forced];\n"
@@ -182,6 +196,27 @@ def patch_hbb_log_basename(lib_rs_path: Path, app_name: str) -> None:
     )
     _write_text(lib_rs_path, content)
     logger.info("Basename de arquivos de log alterado para '%s' em libs/hbb_common/src/lib.rs.", app_name.lower())
+
+
+def patch_hbb_websocket(websocket_rs_path: Path) -> None:
+    """Força WSS (HTTPS porta 443) em check_ws para domínios sem depender de api-server."""
+    if not websocket_rs_path.is_file():
+        return
+    content = _read_text(websocket_rs_path)
+    if ZETTIA_BRAND_MARKER in content:
+        logger.info("libs/hbb_common/src/websocket.rs já força WSS em domínios (idempotente).")
+        return
+    content = _replace_once(
+        content,
+        r'let\s+protocol\s*=\s*if\s+is_domain\s*\{\s*'
+        r'let\s+api_server\s*=\s*Config::get_option\("api-server"\);\s*'
+        r'if\s+api_server\.starts_with\("https"\)\s*\{\s*"wss"\s*\}\s*else\s*\{\s*"ws"\s*\}\s*'
+        r'\}\s*else\s*\{\s*"ws"\s*\};',
+        f'{ZETTIA_BRAND_MARKER}\n    let protocol = if is_domain {{ "wss" }} else {{ "ws" }};',
+        "HbbWebsocket.forceWss",
+    )
+    _write_text(websocket_rs_path, content)
+    logger.info("libs/hbb_common/src/websocket.rs atualizado para forçar WSS (porta 443) em domínios.")
 
 
 def patch_client_no_relay(client_path: Path) -> None:
@@ -401,6 +436,7 @@ def patch_flutter_ui(
             "                    spacing: 8,\n"
             "                    children: [\n"
             "                      const ZettiaLicenseFooterButton(),\n"
+            "                      const ZettiaNetworkModeButton(),\n"
             "                      const ZettiaSupportFooterButton(),\n"
             "                      InkWell(\n"
             "                        borderRadius: BorderRadius.circular(8),\n"
@@ -1309,6 +1345,10 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             st_txt = _insert_import_once(
                 st_txt,
+                "import 'package:flutter_hbb/zettiadesk/zettia_license_service.dart';",
+            )
+            st_txt = _insert_import_once(
+                st_txt,
                 "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
             )
             st_txt = _replace_once(
@@ -1351,6 +1391,23 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 "                    showDialog<void>(context: context, builder: (_) => const ZettiaLicenseDialog());\n"
                 "                  },\n"
                 "                  child: const Text('Licença / Plano'),\n"
+                "                ),\n"
+                "                OutlinedButton(\n"
+                "                  onPressed: () async {\n"
+                "                    final svc = ZettiaLicenseService.instance;\n"
+                "                    await svc.definirModoFirewallWss(!svc.modoFirewallWss);\n"
+                "                    close();\n"
+                "                    showToast(\n"
+                "                      svc.modoFirewallWss\n"
+                "                          ? 'Modo Firewall (HTTPS 443) ativado.'\n"
+                "                          : 'Modo P2P Direto ativado.',\n"
+                "                    );\n"
+                "                  },\n"
+                "                  child: Text(\n"
+                "                    ZettiaLicenseService.instance.modoFirewallWss\n"
+                "                        ? 'Voltar P2P Direto'\n"
+                "                        : 'Modo Firewall 443',\n"
+                "                  ),\n"
                 "                ),\n"
                 "                if (!kZettiaPlayStoreFlavor)\n"
                 "                  OutlinedButton(\n"
@@ -1706,6 +1763,7 @@ def apply_all(
 
     patch_hbb_config(rustdesk_dir / "libs/hbb_common/src/config.rs", app_name)
     patch_hbb_log_basename(rustdesk_dir / "libs/hbb_common/src/lib.rs", app_name)
+    patch_hbb_websocket(rustdesk_dir / "libs/hbb_common/src/websocket.rs")
     if strict_no_relay:
         patch_client_no_relay(rustdesk_dir / "src/client.rs")
     else:

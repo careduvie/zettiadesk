@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:http/http.dart' as http;
 
 import 'zettia_build_config.dart';
@@ -96,6 +97,20 @@ class ZettiaClienteResumo {
   });
 }
 
+class ZettiaInfraConfig {
+  final String p2pHost;
+  final String wsHost;
+  final bool fallbackWssAtivo;
+  final String observacao;
+
+  const ZettiaInfraConfig({
+    this.p2pHost = 'p2p.zettia.com.br',
+    this.wsHost = 'ws.zettia.com.br',
+    this.fallbackWssAtivo = false,
+    this.observacao = '',
+  });
+}
+
 class ZettiaUpdateInfo {
   final String version;
   final int buildNumber;
@@ -138,6 +153,10 @@ class ZettiaLicenseService extends ChangeNotifier {
   ZettiaClienteResumo _resumoCliente = const ZettiaClienteResumo();
   ZettiaUpdateInfo? _atualizacaoDisponivel;
   bool _atualizacaoDispensada = false;
+  ZettiaInfraConfig _infra = const ZettiaInfraConfig();
+  bool _modoFirewallWss = false;
+  bool _fallbackAutoTentado = false;
+  Timer? _fallbackTimer;
   int _conexoesAtivas = 0;
   bool _inicializado = false;
   Timer? _heartbeatTimer;
@@ -148,6 +167,8 @@ class ZettiaLicenseService extends ChangeNotifier {
   ZettiaMetaVps get metaVps => _metaVps;
   ZettiaClienteResumo get resumoCliente => _resumoCliente;
   ZettiaUpdateInfo? get atualizacaoDisponivel => _atualizacaoDispensada ? null : _atualizacaoDisponivel;
+  ZettiaInfraConfig get infra => _infra;
+  bool get modoFirewallWss => _modoFirewallWss;
   int get conexoesAtivas => _conexoesAtivas;
   bool get apiConfigurada => kZettiaLicenseApiUrl.trim().isNotEmpty;
 
@@ -165,12 +186,21 @@ class ZettiaLicenseService extends ChangeNotifier {
     if (_inicializado) return;
     _inicializado = true;
     _state = await _storage.carregar();
+    try {
+      final wsOpt = await bind.mainGetOption(key: 'allow-websocket');
+      _modoFirewallWss = wsOpt == 'Y';
+    } catch (_) {}
     notifyListeners();
     if (apiConfigurada) {
       unawaited(atualizarStatus());
       unawaited(obterMetaVps());
+      unawaited(obterInfraestrutura());
     }
     unawaited(verificarAtualizacao());
+    _fallbackTimer?.cancel();
+    _fallbackTimer = Timer(const Duration(seconds: 10), () {
+      unawaited(_verificarFallbackFirewall());
+    });
     _heartbeatTimer?.cancel();
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _enviarHeartbeats();
@@ -186,6 +216,80 @@ class ZettiaLicenseService extends ChangeNotifier {
       _atualizacaoDispensada = true;
       notifyListeners();
     }
+  }
+
+  static bool _hostZettiaValido(String host) {
+    final limpo = host.trim().toLowerCase();
+    return RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)*\.zettia\.com\.br$').hasMatch(limpo);
+  }
+
+  Future<void> obterInfraestrutura() async {
+    if (!apiConfigurada) return;
+    try {
+      final res = await http
+          .get(Uri.parse('$_apiBase/public/infra'))
+          .timeout(const Duration(seconds: 3));
+      if (res.statusCode != 200) return;
+      final body = _decodeMap(res.body);
+      if (body == null) return;
+      final p2pRaw = (body['p2p_host'] ?? '').toString().trim().toLowerCase();
+      final wsRaw = (body['ws_host'] ?? '').toString().trim().toLowerCase();
+      final p2pHost = _hostZettiaValido(p2pRaw) ? p2pRaw : _infra.p2pHost;
+      final wsHost = _hostZettiaValido(wsRaw) ? wsRaw : '';
+      final fallback = body['fallback_wss_ativo'] == true;
+      final observacao = (body['observacao'] ?? '').toString().trim();
+
+      _infra = ZettiaInfraConfig(
+        p2pHost: p2pHost,
+        wsHost: wsHost,
+        fallbackWssAtivo: fallback,
+        observacao: observacao,
+      );
+      if (!_modoFirewallWss && _hostZettiaValido(p2pHost)) {
+        try {
+          final atual = (await bind.mainGetOption(key: 'custom-rendezvous-server')).trim().toLowerCase();
+          if (atual != p2pHost) {
+            await bind.mainSetOption(key: 'custom-rendezvous-server', value: p2pHost);
+            await bind.mainSetOption(key: 'relay-server', value: '');
+          }
+        } catch (_) {}
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> definirModoFirewallWss(bool ativo) async {
+    final hostWs = _hostZettiaValido(_infra.wsHost) ? _infra.wsHost : 'ws.zettia.com.br';
+    final hostP2p = _hostZettiaValido(_infra.p2pHost) ? _infra.p2pHost : 'p2p.zettia.com.br';
+    try {
+      if (ativo) {
+        await bind.mainSetOption(key: 'custom-rendezvous-server', value: hostWs);
+        await bind.mainSetOption(key: 'relay-server', value: hostWs);
+        await bind.mainSetOption(key: 'allow-websocket', value: 'Y');
+        _modoFirewallWss = true;
+      } else {
+        await bind.mainSetOption(key: 'allow-websocket', value: 'N');
+        await bind.mainSetOption(key: 'custom-rendezvous-server', value: hostP2p);
+        await bind.mainSetOption(key: 'relay-server', value: '');
+        _modoFirewallWss = false;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _verificarFallbackFirewall() async {
+    if (_modoFirewallWss || _fallbackAutoTentado || !_infra.fallbackWssAtivo || !_hostZettiaValido(_infra.wsHost)) {
+      return;
+    }
+    try {
+      final raw = await bind.mainGetConnectStatus();
+      final status = _decodeMap(raw);
+      final statusNum = int.tryParse((status?['status_num'] ?? '0').toString()) ?? 0;
+      if (statusNum != 1) {
+        _fallbackAutoTentado = true;
+        await definirModoFirewallWss(true);
+      }
+    } catch (_) {}
   }
 
   Future<void> verificarAtualizacao() async {

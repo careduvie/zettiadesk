@@ -107,6 +107,21 @@ pub fn init_log(_is_async: bool, _name: &str) {
         .write_mode(WriteMode::Direct);
 }
 """,
+    "libs/hbb_common/src/websocket.rs": """
+pub fn check_ws(endpoint: &str) -> String {
+    let protocol = if is_domain {
+        let api_server = Config::get_option("api-server");
+        if api_server.starts_with("https") {
+            "wss"
+        } else {
+            "ws"
+        }
+    } else {
+        "ws"
+    };
+    format!("{}://{}", protocol, address)
+}
+""",
     "libs/portable/src/main.rs": """
 const APP_PREFIX: &str = "rustdesk";
 #[cfg(windows)]
@@ -519,9 +534,14 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         config_txt = (self.root / "libs/hbb_common/src/config.rs").read_text(encoding="utf-8")
         self.assertIn('option_env!("ZETTIA_RENDEZVOUS_SERVER")', config_txt)
         self.assertIn('option_env!("ZETTIA_RS_PUB_KEY")', config_txt)
+        self.assertIn('custom_host.ends_with(".zettia.com.br")', config_txt)
         self.assertIn('"ZettiaDesk"', config_txt)
         self.assertNotIn("rs-ny.rustdesk.com", config_txt)
         self.assertNotIn("OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=", config_txt)
+
+        ws_txt = (self.root / "libs/hbb_common/src/websocket.rs").read_text(encoding="utf-8")
+        self.assertIn('let protocol = if is_domain { "wss" } else { "ws" };', ws_txt)
+        self.assertNotIn('Config::get_option("api-server")', ws_txt)
 
         # Modo padrão mantém P2P prioritário + fallback hbbr E2E habilitado
         client_txt = (self.root / "src/client.rs").read_text(encoding="utf-8")
@@ -538,6 +558,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("loadPowered(context)", home_txt)
         self.assertIn("ZettiaDesk • by Zettia", home_txt)
         self.assertIn("ZettiaLicenseFooterButton()", home_txt)
+        self.assertIn("ZettiaNetworkModeButton()", home_txt)
         self.assertIn("ZettiaSupportFooterButton()", home_txt)
         self.assertIn("Sobre o ZettiaDesk", home_txt)
         self.assertIn("GNU Affero General Public License v3.0", home_txt)
@@ -556,7 +577,11 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("CPF ou CNPJ", widgets_txt)
         self.assertIn("conexões simultâneas ilimitadas", widgets_txt)
         self.assertIn("ZettiaLicenseFooterButton", widgets_txt)
+        self.assertIn("ZettiaNetworkModeButton", widgets_txt)
         self.assertIn("ZettiaAccountSettingsPage", widgets_txt)
+        svc_txt = (self.root / "flutter/lib/zettiadesk/zettia_license_service.dart").read_text(encoding="utf-8")
+        self.assertIn("definirModoFirewallWss", svc_txt)
+        self.assertIn("/public/infra", svc_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
         self.assertNotIn("PeerTabPage()", conn_txt)

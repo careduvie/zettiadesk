@@ -161,6 +161,63 @@ class ZettiaLicenseFooterButton extends StatelessWidget {
   }
 }
 
+/// Botão discreto no rodapé para alternar entre P2P Direto e Modo Firewall (HTTPS/WSS 443).
+class ZettiaNetworkModeButton extends StatelessWidget {
+  const ZettiaNetworkModeButton({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ZettiaLicenseService.instance,
+      builder: (context, _) {
+        final svc = ZettiaLicenseService.instance;
+        final wss = svc.modoFirewallWss;
+        final cor = wss ? Colors.amber : Colors.grey.withOpacity(0.85);
+        return InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () async {
+            final novo = !wss;
+            await svc.definirModoFirewallWss(novo);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  novo
+                      ? 'Modo Firewall (HTTPS 443) ativado. Reconectando...'
+                      : 'Modo P2P Direto ativado. Reconectando...',
+                ),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  wss ? Icons.shield_outlined : Icons.bolt_outlined,
+                  size: 14,
+                  color: cor,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  wss ? 'Firewall 443' : 'P2P Direto',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: wss ? FontWeight.w600 : FontWeight.w500,
+                    color: cor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Banner discreto exibido quando há nova versão oficial disponível (nunca exibido no flavor Google Play).
 class ZettiaUpdateBanner extends StatefulWidget {
   const ZettiaUpdateBanner({Key? key}) : super(key: key);
