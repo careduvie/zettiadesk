@@ -106,7 +106,7 @@ class ZettiaInfraConfig {
   const ZettiaInfraConfig({
     this.p2pHost = 'p2p.zettia.com.br',
     this.wsHost = 'ws.zettia.com.br',
-    this.fallbackWssAtivo = false,
+    this.fallbackWssAtivo = true,
     this.observacao = '',
   });
 }
@@ -156,8 +156,9 @@ class ZettiaLicenseService extends ChangeNotifier {
   ZettiaInfraConfig _infra = const ZettiaInfraConfig();
   bool _modoFirewallWss = false;
   bool _fallbackAutoTentado = false;
+  int _tentativasP2pFalhas = 0;
+  static const int _maxTentativasP2p = 3;
   Timer? _fallbackTimer;
-  Timer? _fallbackTimer2;
   int _conexoesAtivas = 0;
   bool _inicializado = false;
   Timer? _heartbeatTimer;
@@ -195,12 +196,9 @@ class ZettiaLicenseService extends ChangeNotifier {
       unawaited(obterInfraestrutura());
     }
     unawaited(verificarAtualizacao());
+    _tentativasP2pFalhas = 0;
     _fallbackTimer?.cancel();
-    _fallbackTimer2?.cancel();
-    _fallbackTimer = Timer(const Duration(seconds: 12), () {
-      unawaited(_verificarFallbackFirewall());
-    });
-    _fallbackTimer2 = Timer(const Duration(seconds: 25), () {
+    _fallbackTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       unawaited(_verificarFallbackFirewall());
     });
     _heartbeatTimer?.cancel();
@@ -293,7 +291,11 @@ class ZettiaLicenseService extends ChangeNotifier {
   }
 
   Future<void> _verificarFallbackFirewall() async {
-    if (_modoFirewallWss || _fallbackAutoTentado || !_infra.fallbackWssAtivo || !_hostZettiaValido(_infra.wsHost)) {
+    if (_modoFirewallWss || _fallbackAutoTentado) {
+      _fallbackTimer?.cancel();
+      return;
+    }
+    if (!_infra.fallbackWssAtivo || !_hostZettiaValido(_infra.wsHost)) {
       return;
     }
     try {
@@ -303,13 +305,16 @@ class ZettiaLicenseService extends ChangeNotifier {
       final status = _decodeMap(raw);
       final statusNum = int.tryParse((status?['status_num'] ?? '0').toString()) ?? 0;
       if (statusNum == 1) {
+        _tentativasP2pFalhas = 0;
         _fallbackTimer?.cancel();
-        _fallbackTimer2?.cancel();
+        return;
+      }
+      _tentativasP2pFalhas += 1;
+      if (_tentativasP2pFalhas < _maxTentativasP2p) {
         return;
       }
       _fallbackAutoTentado = true;
       _fallbackTimer?.cancel();
-      _fallbackTimer2?.cancel();
       await definirModoFirewallWss(true);
     } catch (_) {}
   }

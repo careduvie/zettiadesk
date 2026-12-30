@@ -616,6 +616,8 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         svc_txt = (self.root / "flutter/lib/zettiadesk/zettia_license_service.dart").read_text(encoding="utf-8")
         self.assertIn("_restaurarP2pNaInicializacao", svc_txt)
         self.assertIn("_verificarFallbackFirewall", svc_txt)
+        self.assertIn("_maxTentativasP2p = 3", svc_txt)
+        self.assertIn("this.fallbackWssAtivo = true", svc_txt)
         self.assertIn("/public/infra", svc_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
