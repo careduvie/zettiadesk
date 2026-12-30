@@ -626,7 +626,7 @@ jobs:
 
           # Build 1: APK direto (site desk.zettia.com.br)
           pushd flutter
-          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name="$UPSTREAM_TAG" --build-number="${{ github.run_number }}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../../dist/zettiadesk.apk
           popd
 
@@ -640,7 +640,7 @@ jobs:
             --build-number "${{ github.run_number }}" \
             --play-store-flavor
           pushd flutter
-          flutter build appbundle --release --target-platform android-arm64
+          flutter build appbundle --release --target-platform android-arm64 --build-name="$UPSTREAM_TAG" --build-number="${{ github.run_number }}"
           cp build/app/outputs/bundle/release/app-release.aab ../../dist/zettiadesk-play.aab
           popd
           ls -lh ../dist/
@@ -690,7 +690,7 @@ jobs:
                   "linux": "https://desk.zettia.com.br/downloads/zettiadesk.deb",
                   "android": "https://desk.zettia.com.br/downloads/zettiadesk.apk",
               },
-              "notes": "Tema Claro/Escuro WCAG AA e fallback automatico invisivel P2P -> HTTPS/WSS 443 para redes com firewall corporativo.",
+              "notes": "Atualizador automatico 1-clique (Windows instalado e portatil), fallback invisivel P2P -> HTTPS/WSS 443 e limpeza completa de links.",
           }
           with open("release-files/version.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
