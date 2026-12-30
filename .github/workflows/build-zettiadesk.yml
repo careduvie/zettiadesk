@@ -690,7 +690,7 @@ jobs:
                   "linux": "https://desk.zettia.com.br/downloads/zettiadesk.deb",
                   "android": "https://desk.zettia.com.br/downloads/zettiadesk.apk",
               },
-              "notes": "Melhorias de UX de licença (CPF/CNPJ, aba Licença, botão explícito), card Instalar Windows e aviso automático de nova versão.",
+              "notes": "Atualizador automático em 1 clique (Windows, Linux e Android) com verificação SHA-256, auto-minimização do cliente e modo Firewall WSS 443.",
           }
           with open("release-files/version.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)

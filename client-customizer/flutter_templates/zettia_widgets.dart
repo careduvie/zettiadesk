@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'zettia_build_config.dart';
 import 'zettia_license_service.dart';
 import 'zettia_storage.dart';
+import 'zettia_updater.dart';
 
 const Color _kZettiaEmerald = Color(0xFF10B981);
 const Color _kZettiaEmeraldLight = Color(0xFF34D399);
@@ -227,10 +228,37 @@ class ZettiaUpdateBanner extends StatefulWidget {
 }
 
 class _ZettiaUpdateBannerState extends State<ZettiaUpdateBanner> {
+  bool _atualizando = false;
+  double? _progresso;
+  String _statusTexto = '';
+  String? _erroAtualizacao;
+
   @override
   void initState() {
     super.initState();
     ZettiaLicenseService.instance.inicializar();
+  }
+
+  Future<void> _iniciarAtualizacao(ZettiaUpdateInfo upd) async {
+    if (_atualizando) return;
+    setState(() {
+      _atualizando = true;
+      _progresso = null;
+      _statusTexto = 'Preparando atualização...';
+      _erroAtualizacao = null;
+    });
+    final erro = await ZettiaUpdater.baixarEAtualizar(upd, (prog, status) {
+      if (!mounted) return;
+      setState(() {
+        _progresso = prog;
+        _statusTexto = status;
+      });
+    });
+    if (!mounted) return;
+    setState(() {
+      _atualizando = false;
+      _erroAtualizacao = erro;
+    });
   }
 
   @override
@@ -253,48 +281,76 @@ class _ZettiaUpdateBannerState extends State<ZettiaUpdateBanner> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x6610B981)),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.system_update_alt, size: 18, color: _kZettiaEmeraldLight),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Nova versão do ZettiaDesk disponível (v${upd.version} • build #${upd.buildNumber})',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              Row(
+                children: [
+                  const Icon(Icons.system_update_alt, size: 18, color: _kZettiaEmeraldLight),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Nova versão do ZettiaDesk disponível (v${upd.version} • build #${upd.buildNumber})',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                        ),
+                        if (!_atualizando && upd.notes.isNotEmpty)
+                          Text(
+                            upd.notes,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                      ],
                     ),
-                    if (upd.notes.isNotEmpty)
-                      Text(
-                        upd.notes,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11),
+                  ),
+                  const SizedBox(width: 6),
+                  if (!_atualizando)
+                    ElevatedButton(
+                      onPressed: () => _iniciarAtualizacao(upd),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: const Size(0, 30),
                       ),
-                  ],
-                ),
+                      child: const Text('Atualizar agora', style: TextStyle(fontSize: 11.5)),
+                    ),
+                  if (!_atualizando)
+                    IconButton(
+                      tooltip: 'Fechar aviso',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: svc.dispensarAtualizacao,
+                    ),
+                ],
               ),
-              const SizedBox(width: 6),
-              ElevatedButton(
-                onPressed: () => launchUrl(
-                  Uri.parse(upd.downloadUrl),
-                  mode: LaunchMode.externalApplication,
+              if (_atualizando) ...[
+                const SizedBox(height: 6),
+                LinearProgressIndicator(value: _progresso, minHeight: 5),
+                const SizedBox(height: 4),
+                Text(_statusTexto, style: const TextStyle(fontSize: 11)),
+              ],
+              if (_erroAtualizacao != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _erroAtualizacao!,
+                  style: const TextStyle(fontSize: 11, color: Colors.redAccent),
                 ),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  minimumSize: const Size(0, 30),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => launchUrl(
+                      Uri.parse(upd.downloadUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: const Text('Abrir no navegador', style: TextStyle(fontSize: 11)),
+                  ),
                 ),
-                child: const Text('Baixar', style: TextStyle(fontSize: 11.5)),
-              ),
-              IconButton(
-                tooltip: 'Fechar aviso',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                icon: const Icon(Icons.close, size: 16),
-                onPressed: svc.dispensarAtualizacao,
-              ),
+              ],
             ],
           ),
         );

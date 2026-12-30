@@ -587,6 +587,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("bind.mainGotoInstall()", home_txt)
         self.assertIn("start_service(true)", home_txt)
         self.assertIn("bind.mainUpdateMe()", home_txt)
+        self.assertIn("'Atualizar instalação'", home_txt)
         self.assertIn("zettiaLastVideoConnCount", home_txt)
         self.assertIn("video_conn_count", home_txt)
         self.assertIn("windowManager.minimize()", home_txt)
@@ -621,8 +622,13 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         build_cfg = (self.root / "flutter/lib/zettiadesk/zettia_build_config.dart").read_text(encoding="utf-8")
         self.assertIn("const String kZettiaLicenseApiUrl = '';", build_cfg)
         self.assertIn("const bool kZettiaPlayStoreFlavor = false;", build_cfg)
-        for mod_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
+        for mod_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_updater.dart", "zettia_widgets.dart"):
             self.assertTrue((self.root / "flutter/lib/zettiadesk" / mod_file).is_file())
+        updater_txt = (self.root / "flutter/lib/zettiadesk/zettia_updater.dart").read_text(encoding="utf-8")
+        self.assertIn("class ZettiaUpdater", updater_txt)
+        self.assertIn("SHA256SUMS.txt", updater_txt)
+        self.assertIn("'--update'", updater_txt)
+        self.assertIn("'pkexec'", updater_txt)
 
         gradle_txt = (self.root / "flutter/android/app/build.gradle").read_text(encoding="utf-8")
         self.assertIn('namespace "com.carriez.flutter_hbb"', gradle_txt)

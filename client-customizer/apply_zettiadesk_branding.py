@@ -302,7 +302,7 @@ def install_zettiadesk_flutter_module(
     )
     _write_text(target_dir / "zettia_build_config.dart", config_out)
 
-    for dart_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_widgets.dart"):
+    for dart_file in ("zettia_storage.dart", "zettia_license_service.dart", "zettia_updater.dart", "zettia_widgets.dart"):
         src = templates_dir / dart_file
         _write_text(target_dir / dart_file, _read_text(src))
 
@@ -541,9 +541,9 @@ def patch_flutter_ui(
                 "      }\n"
                 "      if (bind.mainIsInstalledLowerVersion()) {\n"
                 "        return buildInstallCard(\n"
-                "          'Status',\n"
-                "          'Your installation is lower version.',\n"
-                "          'Click to upgrade',\n"
+                "          'Atualização',\n"
+                "          'Nova versão pronta para atualizar esta instalação.',\n"
+                "          'Atualizar instalação',\n"
                 "          () async {\n"
                 "            await rustDeskWinManager.closeAllSubWindows();\n"
                 "            bind.mainUpdateMe();\n"
