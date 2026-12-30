@@ -354,6 +354,26 @@ class _ConnectionTabPageState {
   Widget buildHelpCards(String updateUrl) {
     return Offstage();
   }
+  void initState() {
+    super.initState();
+    _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
+      await gFFI.serverModel.fetchID();
+    });
+  }
+""",
+    "flutter/lib/desktop/pages/server_page.dart": """
+import 'package:flutter/material.dart';
+
+class _ClientTabState {
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(Duration(seconds: 1), (_) {
+      if (client.authorized && !client.disconnected) {
+        _time.value = _time.value + 1;
+      }
+    });
+  }
+}
 """,
     "flutter/lib/desktop/pages/connection_page.dart": """
             Row(
@@ -567,6 +587,13 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("bind.mainGotoInstall()", home_txt)
         self.assertIn("start_service(true)", home_txt)
         self.assertIn("bind.mainUpdateMe()", home_txt)
+        self.assertIn("zettiaLastVideoConnCount", home_txt)
+        self.assertIn("video_conn_count", home_txt)
+        self.assertIn("windowManager.minimize()", home_txt)
+
+        desktop_srv_txt = (self.root / "flutter/lib/desktop/pages/server_page.dart").read_text(encoding="utf-8")
+        self.assertIn("zettiaCmMinimized", desktop_srv_txt)
+        self.assertIn("windowManager.minimize()", desktop_srv_txt)
 
         setting_txt = (self.root / "flutter/lib/desktop/pages/desktop_setting_page.dart").read_text(encoding="utf-8")
         self.assertIn("ZettiaAccountSettingsPage()", setting_txt)

@@ -69,7 +69,7 @@ if ($env:HOSTINGER_SSH_HOST -and $env:HOSTINGER_SSH_USER) {
     $Port = if ($env:HOSTINGER_SSH_PORT) { [int]$env:HOSTINGER_SSH_PORT } else { 22 }
     $Domain = if ($env:HOSTINGER_DOMAIN) { $env:HOSTINGER_DOMAIN } else { "desk.zettia.com.br" }
     $RmArgs = ($ObsoleteAssets | ForEach-Object { "domains/$Domain/public_html/downloads/$_" }) -join " "
-    ssh -o BatchMode=yes -o StrictHostKeyChecking=no -p $Port "$($env:HOSTINGER_SSH_USER)@$($env:HOSTINGER_SSH_HOST)" "rm -f $RmArgs"
+    ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -p $Port "$($env:HOSTINGER_SSH_USER)@$($env:HOSTINGER_SSH_HOST)" "rm -f $RmArgs"
 }
 
 Write-Host "[Deploy] Enviando artefatos atualizados para a Hostinger..." -ForegroundColor Green

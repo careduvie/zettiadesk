@@ -49,7 +49,7 @@ if (-not (Test-Path (Join-Path $WebDir "index.html"))) {
 
 $RemoteTarget = "${SshUser}@${SshHost}"
 $CheckCmd = "test -d domains/$Domain/public_html && echo EXISTS || echo STAGING"
-$Mode = (ssh -o BatchMode=yes -o StrictHostKeyChecking=no -p $SshPort $RemoteTarget $CheckCmd).Trim()
+$Mode = (ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -p $SshPort $RemoteTarget $CheckCmd).Trim()
 
 if ($Mode -eq "EXISTS") {
     $DestDir = "domains/$Domain/public_html"
@@ -60,9 +60,9 @@ if ($Mode -eq "EXISTS") {
     Write-Host "[Staging] Enviando arquivos para ~/$DestDir ..." -ForegroundColor Yellow
 }
 
-ssh -o BatchMode=yes -o StrictHostKeyChecking=no -p $SshPort $RemoteTarget "mkdir -p $DestDir/assets $DestDir/downloads"
+ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -p $SshPort $RemoteTarget "mkdir -p $DestDir/assets $DestDir/downloads"
 
-scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no `
+scp -P $SshPort -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no `
     "$WebDir\index.html" `
     "$WebDir\404.html" `
     "$WebDir\termos.html" `
@@ -74,14 +74,16 @@ scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no `
     "$WebDir\LICENSE-AGPL-3.0.txt" `
     "${RemoteTarget}:${DestDir}/"
 
-scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no `
+scp -P $SshPort -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no `
     "$WebDir\assets\logo.png" `
     "${RemoteTarget}:${DestDir}/assets/"
 
-$Binaries = Get-ChildItem -Path (Join-Path $WebDir "downloads") -File | Where-Object { $_.Name -ne ".gitkeep" }
+$AllowedDownloads = @("zettiadesk.exe", "zettiadesk.deb", "zettiadesk.apk", "ZettiaDesk-Source-AGPLv3.tar.gz", "SHA256SUMS.txt", "version.json")
+$Binaries = Get-ChildItem -Path (Join-Path $WebDir "downloads") -File | Where-Object { $AllowedDownloads -contains $_.Name }
 foreach ($Bin in $Binaries) {
     Write-Host "[Upload] Enviando binário $($Bin.Name)..." -ForegroundColor Cyan
-    scp -P $SshPort -o BatchMode=yes -o StrictHostKeyChecking=no $Bin.FullName "${RemoteTarget}:${DestDir}/downloads/"
+    scp -P $SshPort -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no $Bin.FullName "${RemoteTarget}:${DestDir}/downloads/"
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar $($Bin.Name)." }
 }
 
 Write-Host "[Concluído] Arquivos sincronizados em ~/$DestDir no servidor Hostinger." -ForegroundColor Green

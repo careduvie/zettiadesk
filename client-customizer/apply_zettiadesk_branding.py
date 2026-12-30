@@ -555,6 +555,25 @@ def patch_flutter_ui(
             ),
             "DesktopHomePage.buildHelpCards",
         )
+        home_content = _replace_once(
+            home_content,
+            r"(_updateTimer\s*=\s*periodic_immediate\(const Duration\(seconds:\s*1\),\s*\(\)\s*async\s*\{\s*\n)",
+            (
+                "int zettiaLastVideoConnCount = 0;\n"
+                r"    \1"
+                "      try {\n"
+                "        final zettiaConnRaw = jsonDecode(await bind.mainGetConnectStatus());\n"
+                "        final zettiaCurrVideoConn = zettiaConnRaw is Map\n"
+                "            ? (int.tryParse((zettiaConnRaw['video_conn_count'] ?? '0').toString()) ?? 0)\n"
+                "            : 0;\n"
+                "        if (zettiaLastVideoConnCount == 0 && zettiaCurrVideoConn > 0) {\n"
+                "          unawaited(windowManager.minimize());\n"
+                "        }\n"
+                "        zettiaLastVideoConnCount = zettiaCurrVideoConn;\n"
+                "      } catch (_) {}\n"
+            ),
+            "DesktopHomePage.autoMinimizeOnIncoming",
+        )
         _write_text(home_page_path, home_content)
         logger.info("Marca ZettiaDesk, botão Apoiar projeto e diálogo Sobre (AGPL-3.0 + LGPD) aplicados em desktop_home_page.dart.")
 
@@ -607,6 +626,31 @@ def patch_desktop_setting_page(setting_page_path: Path) -> None:
     )
     _write_text(setting_page_path, st_txt)
     logger.info("Aba 'Conta' substituída por 'Licença' (ZettiaAccountSettingsPage) em desktop_setting_page.dart.")
+
+
+def patch_desktop_server_page(server_page_path: Path) -> None:
+    """Minimiza automaticamente a janela CM para a barra de tarefas quando autorizada/conectada."""
+    if not server_page_path.is_file():
+        return
+    sp_txt = _read_text(server_page_path)
+    if ZETTIA_BRAND_MARKER in sp_txt:
+        return
+    sp_txt = _replace_once(
+        sp_txt,
+        r"(_timer\s*=\s*Timer\.periodic\(Duration\(seconds:\s*1\),\s*\(_\)\s*\{\s*\n\s*if\s*\(client\.authorized\s*&&\s*!client\.disconnected\)\s*\{\s*\n)",
+        (
+            f"    {ZETTIA_BRAND_MARKER}\n"
+            "    bool zettiaCmMinimized = false;\n"
+            r"    \1"
+            "        if (!zettiaCmMinimized) {\n"
+            "          zettiaCmMinimized = true;\n"
+            "          windowManager.minimize();\n"
+            "        }\n"
+        ),
+        "DesktopServerPage.autoMinimizeAuthorized",
+    )
+    _write_text(server_page_path, sp_txt)
+    logger.info("Auto-minimização na barra de tarefas aplicada em desktop/pages/server_page.dart.")
 
 
 def patch_windows_branding_and_icons(
@@ -1785,6 +1829,9 @@ def apply_all(
     )
     patch_desktop_setting_page(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_setting_page.dart",
+    )
+    patch_desktop_server_page(
+        rustdesk_dir / "flutter/lib/desktop/pages/server_page.dart",
     )
     patch_windows_branding_and_icons(rustdesk_dir, assets_dir, app_name)
     patch_linux_branding_and_deb(rustdesk_dir, app_name)
