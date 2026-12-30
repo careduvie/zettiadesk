@@ -31,28 +31,32 @@ http://127.0.0.1:21120 {
     }
 }
 
-# --- Alternativa opcional (TLS direto na porta 443, sem Cloudflare Tunnel) ---
-# Descomente somente se o DNS de ws.zettia.com.br apontar direto para o servidor P2P
-# e nao houver necessidade de ocultar o IP de origem.
-#
-# ws.zettia.com.br {
-#     handle /ws/id* {
-#         reverse_proxy 127.0.0.1:21118 {
-#             transport http {
-#                 read_timeout 180s
-#                 write_timeout 180s
-#             }
-#         }
-#     }
-#     handle /ws/relay* {
-#         reverse_proxy 127.0.0.1:21119 {
-#             transport http {
-#                 read_timeout 180s
-#                 write_timeout 180s
-#             }
-#         }
-#     }
-#     handle {
-#         respond "not found" 404
-#     }
-# }
+# --- TLS direto na porta 443 (ativo com CNAME ws.zettia.com.br -> p2p.zettia.com.br) ---
+# O Caddy emite e renova automaticamente o certificado Let's Encrypt para ws.zettia.com.br.
+ws.zettia.com.br {
+    handle /health {
+        respond "ok" 200
+    }
+
+    handle /ws/id* {
+        reverse_proxy 127.0.0.1:21118 {
+            transport http {
+                read_timeout 180s
+                write_timeout 180s
+            }
+        }
+    }
+
+    handle /ws/relay* {
+        reverse_proxy 127.0.0.1:21119 {
+            transport http {
+                read_timeout 180s
+                write_timeout 180s
+            }
+        }
+    }
+
+    handle {
+        respond "ZettiaDesk WSS Bridge" 404
+    }
+}
