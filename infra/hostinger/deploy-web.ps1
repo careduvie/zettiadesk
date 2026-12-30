@@ -68,6 +68,7 @@ scp -P $SshPort -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=n
     "$WebDir\termos.html" `
     "$WebDir\privacidade.html" `
     "$WebDir\style.css" `
+    "$WebDir\theme.js" `
     "$WebDir\.htaccess" `
     "$WebDir\robots.txt" `
     "$WebDir\sitemap.xml" `

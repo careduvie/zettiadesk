@@ -568,8 +568,9 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("hbb_common::bail!", client_txt)
 
         common_txt = (self.root / "flutter/lib/common.dart").read_text(encoding="utf-8")
-        self.assertIn("0xFF10B981", common_txt)
+        self.assertIn("0xFF059669", common_txt)
         self.assertNotIn("0xFF0071FF", common_txt)
+        self.assertNotIn("0xFF34D399", common_txt)
 
         tab_txt = (self.root / "flutter/lib/desktop/pages/desktop_tab_page.dart").read_text(encoding="utf-8")
         self.assertIn("offstage: true,", tab_txt)
@@ -602,6 +603,11 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("const _Account()", setting_txt)
 
         widgets_txt = (self.root / "flutter/lib/zettiadesk/zettia_widgets.dart").read_text(encoding="utf-8")
+        self.assertIn("class ZettiaPalette", widgets_txt)
+        self.assertIn("0xFF047857", widgets_txt)
+        self.assertIn("0xFFB45309", widgets_txt)
+        self.assertNotIn("Colors.amber", widgets_txt)
+        self.assertNotIn("Colors.redAccent", widgets_txt)
         self.assertIn("CPF ou CNPJ", widgets_txt)
         self.assertIn("conexões simultâneas ilimitadas", widgets_txt)
         self.assertIn("ZettiaLicenseFooterButton", widgets_txt)
@@ -670,6 +676,8 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
 
         mob_conn = (self.root / "flutter/lib/mobile/pages/connection_page.dart").read_text(encoding="utf-8")
         self.assertIn("ZettiaUpdateBanner()", mob_conn)
+        self.assertIn("ZettiaPalette.of(context)", mob_conn)
+        self.assertNotIn("Colors.amber", mob_conn)
         self.assertIn("Receber acesso pelo PC", mob_conn)
         self.assertIn("Gerar ID", mob_conn)
         self.assertIn("ID deste aparelho (acesso pelo PC)", mob_conn)
