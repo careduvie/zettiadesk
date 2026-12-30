@@ -198,7 +198,7 @@ class ZettiaLicenseService extends ChangeNotifier {
     }
     unawaited(verificarAtualizacao());
     _fallbackTimer?.cancel();
-    _fallbackTimer = Timer(const Duration(seconds: 10), () {
+    _fallbackTimer = Timer(const Duration(seconds: 15), () {
       unawaited(_verificarFallbackFirewall());
     });
     _heartbeatTimer?.cancel();
@@ -282,6 +282,8 @@ class ZettiaLicenseService extends ChangeNotifier {
       return;
     }
     try {
+      final stopService = (await bind.mainGetOption(key: 'stop-service')).trim().toUpperCase();
+      if (stopService == 'Y') return;
       final raw = await bind.mainGetConnectStatus();
       final status = _decodeMap(raw);
       final statusNum = int.tryParse((status?['status_num'] ?? '0').toString()) ?? 0;

@@ -690,7 +690,7 @@ jobs:
                   "linux": "https://desk.zettia.com.br/downloads/zettiadesk.deb",
                   "android": "https://desk.zettia.com.br/downloads/zettiadesk.apk",
               },
-              "notes": "Atualizador automático em 1 clique (Windows, Linux e Android) com verificação SHA-256, auto-minimização do cliente e modo Firewall WSS 443.",
+              "notes": "Tema Claro/Escuro WCAG AA, modo Firewall HTTPS/WSS 443 completo (entrada e saida) e botao de rede sempre visivel no topo.",
           }
           with open("release-files/version.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
