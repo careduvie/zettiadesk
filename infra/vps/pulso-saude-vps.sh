@@ -2,6 +2,7 @@
 # Coletor leve de saúde do VPS local do ZettiaDesk (cron */5 * * * *).
 # Zero-Leak: lê PULSO_URL, PULSO_TOKEN e SERVIDOR_NOME de ~/.config/zettiadesk-pulso.env (chmod 600).
 set -euo pipefail
+export LC_ALL=C
 
 ENV_FILE="${ZETTIA_PULSO_ENV:-$HOME/.config/zettiadesk-pulso.env}"
 if [[ ! -f "$ENV_FILE" ]]; then
