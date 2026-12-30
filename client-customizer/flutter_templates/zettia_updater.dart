@@ -231,25 +231,132 @@ class ZettiaUpdater {
         final instalado = await bind.mainIsInstalled();
         if (instalado) {
           onProgresso(1.0, 'Iniciando atualizador (aprove o UAC do Windows)...');
-          final escaped = destPath.replaceAll("'", "''");
-          await Process.start(
+          final currentExe = Platform.resolvedExecutable;
+          final currentFile = File(currentExe);
+          final oldMtimeIso = await currentFile.exists()
+              ? (await currentFile.lastModified()).toUtc().toIso8601String()
+              : '';
+          final escapedDest = destPath.replaceAll("'", "''");
+          final res = await Process.run(
             'powershell',
             [
               '-NoProfile',
               '-WindowStyle',
               'Hidden',
               '-Command',
-              "Start-Process -FilePath '$escaped' -ArgumentList '--update' -Verb RunAs",
+              "Start-Process -FilePath '$escapedDest' -ArgumentList '--update' -Verb RunAs",
+            ],
+          );
+          if (res.exitCode != 0) {
+            return 'Atualização cancelada ou sem permissão de administrador (UAC).';
+          }
+          onProgresso(1.0, 'Aplicando atualização... o ZettiaDesk reabrirá automaticamente.');
+          final escapedCurrentExe = currentExe.replaceAll("'", "''");
+          final escapedOldMtime = oldMtimeIso.replaceAll("'", "''");
+          final watcherScript = '''
+\$targetPid = $pid
+\$installedExe = '$escapedCurrentExe'
+\$destPath = '$escapedDest'
+\$oldMtimeStr = '$escapedOldMtime'
+\$deadline = (Get-Date).AddSeconds(60)
+while ((Get-Date) -lt \$deadline) {
+  if (-not (Get-Process -Id \$targetPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 300
+}
+if (Get-Process -Id \$targetPid -ErrorAction SilentlyContinue) { exit 0 }
+\$oldDt = [DateTime]::MinValue
+if (\$oldMtimeStr -ne '') {
+  try { \$oldDt = [DateTime]::Parse(\$oldMtimeStr, \$null, [System.Globalization.DateTimeStyles]::RoundtripKind) } catch {}
+}
+\$updDeadline = (Get-Date).AddSeconds(30)
+while ((Get-Date) -lt \$updDeadline) {
+  \$updRunning = Get-Process -ErrorAction SilentlyContinue | Where-Object { \$_.ProcessName -like 'zettiadesk-update-*' }
+  \$fileUpdated = \$false
+  if ((Test-Path -LiteralPath \$installedExe) -and \$oldDt -ne [DateTime]::MinValue) {
+    try {
+      if ((Get-Item -LiteralPath \$installedExe).LastWriteTimeUtc -gt \$oldDt) { \$fileUpdated = \$true }
+    } catch {}
+  }
+  if (\$fileUpdated -and -not \$updRunning) { break }
+  if (-not \$updRunning -and (Get-Date) -gt \$updDeadline.AddSeconds(-25)) { break }
+  Start-Sleep -Milliseconds 500
+}
+Start-Sleep -Seconds 3
+\$gui = Get-Process -Name 'zettiadesk' -ErrorAction SilentlyContinue | Where-Object { \$_.MainWindowHandle -ne 0 }
+if (-not \$gui -and (Test-Path -LiteralPath \$installedExe)) {
+  Start-Process -FilePath \$installedExe
+}
+Remove-Item -LiteralPath \$destPath -Force -ErrorAction SilentlyContinue
+''';
+          await Process.start(
+            'powershell',
+            [
+              '-NoProfile',
+              '-WindowStyle',
+              'Hidden',
+              '-EncodedCommand',
+              _encodePsUtf16Le(watcherScript),
             ],
             mode: ProcessStartMode.detached,
           );
-          await Future<void>.delayed(const Duration(seconds: 1));
-          exit(0);
+          await Future<void>.delayed(const Duration(seconds: 30));
+          return 'Atualização iniciada em segundo plano. Caso a janela não reabra automaticamente, abra o ZettiaDesk novamente.';
         } else {
-          onProgresso(1.0, 'Abrindo nova versão portátil...');
-          await Process.start(destPath, const [], mode: ProcessStartMode.detached);
-          await Future<void>.delayed(const Duration(milliseconds: 500));
-          exit(0);
+          final portableExe = (Platform.environment['ZETTIA_PORTABLE_EXE'] ?? '').trim();
+          final canReplacePortable = portableExe.isNotEmpty &&
+              portableExe.toLowerCase().endsWith('.exe') &&
+              portableExe.toLowerCase() != destPath.toLowerCase() &&
+              await File(portableExe).exists();
+          if (canReplacePortable) {
+            onProgresso(1.0, 'Substituindo executável portátil e reabrindo...');
+            final escapedSrc = destPath.replaceAll("'", "''");
+            final escapedDst = portableExe.replaceAll("'", "''");
+            final replaceScript = '''
+\$targetPid = $pid
+\$src = '$escapedSrc'
+\$dst = '$escapedDst'
+\$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt \$deadline) {
+  if (-not (Get-Process -Id \$targetPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 250
+}
+Start-Sleep -Milliseconds 400
+\$copied = \$false
+for (\$i = 0; \$i -lt 10; \$i++) {
+  try {
+    Copy-Item -LiteralPath \$src -Destination \$dst -Force -ErrorAction Stop
+    \$copied = \$true
+    break
+  } catch {
+    Start-Sleep -Milliseconds 500
+  }
+}
+if (\$copied) {
+  Remove-Item -LiteralPath \$src -Force -ErrorAction SilentlyContinue
+  Start-Process -FilePath \$dst
+} else {
+  Start-Process -FilePath \$src
+}
+''';
+            await Process.start(
+              'powershell',
+              [
+                '-NoProfile',
+                '-WindowStyle',
+                'Hidden',
+                '-EncodedCommand',
+                _encodePsUtf16Le(replaceScript),
+              ],
+              mode: ProcessStartMode.detached,
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 250));
+            exit(0);
+          } else {
+            onProgresso(1.0, 'Abrindo nova versão portátil...');
+            await Process.start(destPath, const [], mode: ProcessStartMode.detached);
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            exit(0);
+          }
         }
       }
 
@@ -274,6 +381,16 @@ class ZettiaUpdater {
       } catch (_) {}
       client?.close();
     }
+  }
+
+  static String _encodePsUtf16Le(String script) {
+    final units = script.codeUnits;
+    final bytes = Uint8List(units.length * 2);
+    for (var i = 0; i < units.length; i++) {
+      bytes[i * 2] = units[i] & 0xff;
+      bytes[i * 2 + 1] = (units[i] >> 8) & 0xff;
+    }
+    return base64Encode(bytes);
   }
 
   static String? _extrairHashEsperado(String sumsContent, String assetName) {

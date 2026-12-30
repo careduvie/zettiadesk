@@ -122,11 +122,26 @@ pub fn check_ws(endpoint: &str) -> String {
     format!("{}://{}", protocol, address)
 }
 """,
+    "src/common.rs": """
+#[tokio::main(flavor = "current_thread")]
+pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+    let (request, url) =
+        hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
+    Ok(())
+}
+""",
     "libs/portable/src/main.rs": """
 const APP_PREFIX: &str = "rustdesk";
 #[cfg(windows)]
 const VERIFIED_UPDATE_FILE_PREFIX: &str = "rustdesk-verified-";
 const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";
+
+fn execute(path: PathBuf, args: Vec<String>, _ui: bool) {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let exe_name = exe.file_name().unwrap_or_default();
+    let mut cmd = Command::new(path);
+    cmd.env(APPNAME_RUNTIME_ENV_KEY, exe_name);
+}
 """,
     "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentLogs.kt": """package com.carriez.flutter_hbb
 
@@ -199,6 +214,15 @@ void showAbout(OverlayDialogManager dialogManager) {
   dialogManager.show((setState, close, context) {
     return CustomAlertDialog(title: Text('About RustDesk'));
   }, clickMaskDismiss: true, backDismiss: true);
+}
+
+Widget buildPrivacyTile() {
+  return SettingsTile(
+    title: Text(translate("Privacy Statement")),
+    onPressed: (context) =>
+        launchUrlString('https://rustdesk.com/privacy.html'),
+    leading: Icon(Icons.privacy_tip),
+  );
 }
 """,
     "flutter/lib/mobile/pages/server_page.dart": """
@@ -385,6 +409,20 @@ class _ClientTabState {
             Divider().paddingOnly(right: 12),
             Expanded(child: PeerTabPage()),
 """,
+    "flutter/lib/desktop/pages/install_page.dart": """
+import 'package:flutter/material.dart';
+
+Widget buildInstallAgreement() {
+  return InkWell(
+    onTap: () => launchUrlString(
+        'https://rustdesk.com/privacy.html'),
+    child: Tooltip(
+      message: 'https://rustdesk.com/privacy.html',
+      child: Text('EULA'),
+    ),
+  );
+}
+""",
     "flutter/lib/desktop/pages/desktop_setting_page.dart": """
 import 'package:flutter/material.dart';
 
@@ -403,6 +441,18 @@ class _DesktopSettingPageState {
         children.add(const _Account());
         break;
     }
+  }
+  Widget _links() {
+    return Column(
+      children: [
+        InkWell(onTap: () {
+          launchUrlString('https://rustdesk.com/privacy.html');
+        }),
+        InkWell(onTap: () {
+          launchUrlString('https://rustdesk.com');
+        }),
+      ],
+    );
   }
 }
 """,
@@ -582,6 +632,8 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertNotIn("ZettiaNetworkModeButton()", home_txt)
         self.assertIn("ZettiaSupportFooterButton()", home_txt)
         self.assertIn("Sobre o ZettiaDesk", home_txt)
+        self.assertIn("Carlos Eduardo Inácio Vieira", home_txt)
+        self.assertIn("Antigravity (Google DeepMind)", home_txt)
         self.assertIn("GNU Affero General Public License v3.0", home_txt)
         self.assertIn("armazenamento próprio do cliente", home_txt)
         self.assertIn("https://github.com/careduvie/zettiadesk", home_txt)
@@ -601,6 +653,17 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("ZettiaAccountSettingsPage()", setting_txt)
         self.assertIn("'Licença'", setting_txt)
         self.assertNotIn("const _Account()", setting_txt)
+        self.assertIn("https://desk.zettia.com.br/privacidade.html", setting_txt)
+        self.assertIn("launchUrlString('https://desk.zettia.com.br');", setting_txt)
+        self.assertNotIn("rustdesk.com", setting_txt)
+
+        install_txt = (self.root / "flutter/lib/desktop/pages/install_page.dart").read_text(encoding="utf-8")
+        self.assertIn("https://desk.zettia.com.br/termos.html", install_txt)
+        self.assertNotIn("rustdesk.com/privacy.html", install_txt)
+
+        common_rs_txt = (self.root / "src/common.rs").read_text(encoding="utf-8")
+        self.assertIn("if !crate::get_app_name().is_empty()", common_rs_txt)
+        self.assertIn("return Ok(());", common_rs_txt)
 
         widgets_txt = (self.root / "flutter/lib/zettiadesk/zettia_widgets.dart").read_text(encoding="utf-8")
         self.assertIn("class ZettiaPalette", widgets_txt)
@@ -638,6 +701,9 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("SHA256SUMS.txt", updater_txt)
         self.assertIn("'--update'", updater_txt)
         self.assertIn("'pkexec'", updater_txt)
+        self.assertIn("_encodePsUtf16Le", updater_txt)
+        self.assertIn("ZETTIA_PORTABLE_EXE", updater_txt)
+        self.assertIn("MainWindowHandle -ne 0", updater_txt)
 
         gradle_txt = (self.root / "flutter/android/app/build.gradle").read_text(encoding="utf-8")
         self.assertIn('namespace "com.carriez.flutter_hbb"', gradle_txt)
@@ -658,6 +724,10 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
 
         mob_settings = (self.root / "flutter/lib/mobile/pages/settings_page.dart").read_text(encoding="utf-8")
         self.assertIn("https://desk.zettia.com.br/", mob_settings)
+        self.assertIn("https://desk.zettia.com.br/privacidade.html", mob_settings)
+        self.assertNotIn("rustdesk.com/privacy.html", mob_settings)
+        self.assertIn("Carlos Eduardo Inácio Vieira", mob_settings)
+        self.assertIn("Antigravity (Google DeepMind)", mob_settings)
         self.assertIn("_hideServer = true;", mob_settings)
         self.assertIn("Sobre o ZettiaDesk", mob_settings)
         self.assertNotIn("Modo Firewall 443", mob_settings)
@@ -708,6 +778,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn('const APP_PREFIX: &str = "zettiadesk";', port_main)
         self.assertIn('const VERIFIED_UPDATE_FILE_PREFIX: &str = "zettiadesk-verified-";', port_main)
         self.assertIn('const APPNAME_RUNTIME_ENV_KEY: &str = "RUSTDESK_APPNAME";', port_main)
+        self.assertIn('cmd.env("ZETTIA_PORTABLE_EXE", &exe);', port_main)
 
         doc_logs = (self.root / "flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/DocumentLogs.kt").read_text(encoding="utf-8")
         self.assertIn('val name = "zettiadesk-${System.currentTimeMillis()}-${UUID.randomUUID()}.txt"', doc_logs)

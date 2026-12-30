@@ -177,6 +177,30 @@ def patch_hbb_config(config_path: Path, app_name: str) -> None:
     logger.info("config.rs atualizado com injeção por option_env!() e branding '%s'.", app_name)
 
 
+def patch_disable_upstream_update_check(common_rs_path: Path) -> None:
+    """Neutraliza defensivamente do_check_software_update() para nunca consultar api.rustdesk.com."""
+    if not common_rs_path.is_file():
+        return
+    content = _read_text(common_rs_path)
+    if ZETTIA_BRAND_MARKER in content:
+        logger.info("src/common.rs já possui bloqueio defensivo de update upstream (idempotente).")
+        return
+    content = _replace_once(
+        content,
+        r"(pub async fn do_check_software_update\(\) -> hbb_common::ResultType<\(\)> \{\s*\n)",
+        (
+            r"\1"
+            f"    {ZETTIA_BRAND_MARKER}\n"
+            "    if !crate::get_app_name().is_empty() {\n"
+            "        return Ok(());\n"
+            "    }\n"
+        ),
+        "CommonRs.disableUpstreamUpdateCheck",
+    )
+    _write_text(common_rs_path, content)
+    logger.info("src/common.rs atualizado: do_check_software_update() neutralizado defensivamente.")
+
+
 def patch_hbb_log_basename(lib_rs_path: Path, app_name: str) -> None:
     """Força flexi_logger a usar basename zettiadesk (em vez de rustdesk) nos arquivos .log em todas as plataformas."""
     if not lib_rs_path.is_file():
@@ -453,6 +477,8 @@ def patch_flutter_ui(
             f"                                    Text('{app_name} • Acesso Remoto P2P Criptografado', style: TextStyle(fontWeight: FontWeight.w600)),\n"
             "                                    SizedBox(height: 8),\n"
             "                                    Text('Mantido pela Zettia (desk.zettia.com.br). Conexão direta Peer-to-Peer com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
+            "                                    SizedBox(height: 8),\n"
+            "                                    Text('Idealizado e mantido por Carlos Eduardo Inácio Vieira (Zettia) em co-criação de engenharia com Antigravity (Google DeepMind).'),\n"
             "                                    SizedBox(height: 10),\n"
             "                                    Text('LGPD & Responsabilidade de Uso', style: TextStyle(fontWeight: FontWeight.w600)),\n"
             "                                    SizedBox(height: 4),\n"
@@ -601,8 +627,33 @@ def patch_flutter_ui(
         logger.info("Painel ZettiaRecentPeersPanel aplicado em connection_page.dart.")
 
 
+def patch_desktop_install_page(install_page_path: Path) -> None:
+    """Troca link residual de privacidade/EULA da tela Instalar para desk.zettia.com.br/termos.html."""
+    if not install_page_path.is_file():
+        return
+    content = _read_text(install_page_path)
+    if ZETTIA_BRAND_MARKER in content:
+        return
+    content = _replace_once(
+        content,
+        r"launchUrlString\(\s*'https://rustdesk\.com/privacy\.html'\)",
+        "launchUrlString('https://desk.zettia.com.br/termos.html')",
+        "InstallPage.privacyUrl",
+        flags=re.DOTALL,
+    )
+    content = _replace_once(
+        content,
+        r"message:\s*'https://rustdesk\.com/privacy\.html'",
+        "message: 'https://desk.zettia.com.br/termos.html'",
+        "InstallPage.privacyTooltip",
+    )
+    content = f"{ZETTIA_BRAND_MARKER}\n{content}"
+    _write_text(install_page_path, content)
+    logger.info("Link de termos/privacidade atualizado em desktop/pages/install_page.dart.")
+
+
 def patch_desktop_setting_page(setting_page_path: Path) -> None:
-    """Substitui a aba legada 'Account' (RustDesk Pro) pela tela nativa ZettiaAccountSettingsPage."""
+    """Substitui a aba legada 'Account' (RustDesk Pro) pela tela nativa ZettiaAccountSettingsPage e links Zettia."""
     if not setting_page_path.is_file():
         return
     st_txt = _read_text(setting_page_path)
@@ -624,8 +675,18 @@ def patch_desktop_setting_page(setting_page_path: Path) -> None:
         f"{ZETTIA_BRAND_MARKER}\n          children.add(const ZettiaAccountSettingsPage());",
         "DesktopSettingPage.accountTabBody",
     )
+    if "launchUrlString('https://rustdesk.com/privacy.html');" in st_txt:
+        st_txt = st_txt.replace(
+            "launchUrlString('https://rustdesk.com/privacy.html');",
+            "launchUrlString('https://desk.zettia.com.br/privacidade.html');",
+        )
+    if "launchUrlString('https://rustdesk.com');" in st_txt:
+        st_txt = st_txt.replace(
+            "launchUrlString('https://rustdesk.com');",
+            "launchUrlString('https://desk.zettia.com.br');",
+        )
     _write_text(setting_page_path, st_txt)
-    logger.info("Aba 'Conta' substituída por 'Licença' (ZettiaAccountSettingsPage) em desktop_setting_page.dart.")
+    logger.info("Aba 'Conta' substituída por 'Licença' e links atualizados em desktop_setting_page.dart.")
 
 
 def patch_desktop_server_page(server_page_path: Path) -> None:
@@ -741,6 +802,12 @@ def patch_windows_branding_and_icons(
                 r'const VERIFIED_UPDATE_FILE_PREFIX: &str = "rustdesk-verified-";',
                 f'const VERIFIED_UPDATE_FILE_PREFIX: &str = "{app_slug}-verified-";',
                 "PortableMain.VERIFIED_UPDATE_FILE_PREFIX",
+            )
+            pm_txt = _replace_once(
+                pm_txt,
+                r"cmd\.env\(APPNAME_RUNTIME_ENV_KEY,\s*exe_name\);",
+                'cmd.env(APPNAME_RUNTIME_ENV_KEY, exe_name);\n    cmd.env("ZETTIA_PORTABLE_EXE", &exe);',
+                "PortableMain.ZETTIA_PORTABLE_EXE",
             )
             _write_text(portable_main, pm_txt)
             logger.info("Prefixos de diretório e atualização do portátil alterados para '%s'.", app_slug)
@@ -1417,6 +1484,8 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 "            const SizedBox(height: 8),\n"
                 "            const Text('Acesso remoto P2P com criptografia ponta a ponta (Curve25519 / NaCl).'),\n"
                 "            const SizedBox(height: 8),\n"
+                "            const Text('Idealizado por Carlos Eduardo Inácio Vieira (Zettia) em parceria de engenharia com Antigravity (Google DeepMind).', style: TextStyle(fontSize: 12)),\n"
+                "            const SizedBox(height: 8),\n"
                 "            const Text('LGPD: eventuais gravações ficam sempre sob controle e armazenamento próprio do cliente (nunca nos servidores Zettia).', style: TextStyle(fontSize: 12)),\n"
                 "            const SizedBox(height: 8),\n"
                 f"            const Text('Derivado do projeto aberto RustDesk sob GNU AGPL-3.0. Sem afiliação oficial com a marca RustDesk.', style: TextStyle(fontSize: 11.5)),\n"
@@ -1465,6 +1534,11 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 "MobileSettings.showAbout",
                 flags=re.DOTALL,
             )
+            if "launchUrlString('https://rustdesk.com/privacy.html')," in st_txt:
+                st_txt = st_txt.replace(
+                    "launchUrlString('https://rustdesk.com/privacy.html'),",
+                    "launchUrlString('https://desk.zettia.com.br/privacidade.html'),",
+                )
             _write_text(settings_path, st_txt)
             logger.info("Mobile settings_page.dart adaptado para %s.", app_name)
 
@@ -1796,6 +1870,7 @@ def apply_all(
     patch_hbb_config(rustdesk_dir / "libs/hbb_common/src/config.rs", app_name)
     patch_hbb_log_basename(rustdesk_dir / "libs/hbb_common/src/lib.rs", app_name)
     patch_hbb_websocket(rustdesk_dir / "libs/hbb_common/src/websocket.rs")
+    patch_disable_upstream_update_check(rustdesk_dir / "src/common.rs")
     if strict_no_relay:
         patch_client_no_relay(rustdesk_dir / "src/client.rs")
     else:
@@ -1814,6 +1889,9 @@ def apply_all(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_home_page.dart",
         rustdesk_dir / "flutter/lib/desktop/pages/connection_page.dart",
         app_name,
+    )
+    patch_desktop_install_page(
+        rustdesk_dir / "flutter/lib/desktop/pages/install_page.dart",
     )
     patch_desktop_setting_page(
         rustdesk_dir / "flutter/lib/desktop/pages/desktop_setting_page.dart",
