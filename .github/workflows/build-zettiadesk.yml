@@ -690,7 +690,7 @@ jobs:
                   "linux": "https://desk.zettia.com.br/downloads/zettiadesk.deb",
                   "android": "https://desk.zettia.com.br/downloads/zettiadesk.apk",
               },
-              "notes": "Tema Claro/Escuro WCAG AA, modo Firewall HTTPS/WSS 443 completo (entrada e saida) e botao de rede sempre visivel no topo.",
+              "notes": "Tema Claro/Escuro WCAG AA e fallback automatico invisivel P2P -> HTTPS/WSS 443 para redes com firewall corporativo.",
           }
           with open("release-files/version.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)

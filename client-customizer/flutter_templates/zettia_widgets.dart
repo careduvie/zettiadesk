@@ -235,76 +235,6 @@ class ZettiaLicenseFooterButton extends StatelessWidget {
   }
 }
 
-/// Botão discreto para alternar entre P2P Direto e Modo Firewall (HTTPS/WSS 443).
-class ZettiaNetworkModeButton extends StatelessWidget {
-  final bool compact;
-
-  const ZettiaNetworkModeButton({Key? key, this.compact = false}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: ZettiaLicenseService.instance,
-      builder: (context, _) {
-        final p = ZettiaPalette.of(context);
-        final svc = ZettiaLicenseService.instance;
-        final wss = svc.modoFirewallWss;
-        final cor = wss ? p.warning : p.textMuted;
-        final content = Padding(
-          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 8, vertical: compact ? 4 : 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                wss ? Icons.shield_outlined : Icons.bolt_outlined,
-                size: compact ? 13 : 14,
-                color: cor,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                wss ? 'Firewall 443' : 'P2P Direto',
-                style: TextStyle(
-                  fontSize: compact ? 11.5 : 12,
-                  fontWeight: wss ? FontWeight.w600 : FontWeight.w500,
-                  color: cor,
-                ),
-              ),
-            ],
-          ),
-        );
-        return InkWell(
-          borderRadius: BorderRadius.circular(compact ? 999 : 8),
-          onTap: () async {
-            final novo = !wss;
-            await svc.definirModoFirewallWss(novo);
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  novo
-                      ? 'Modo Firewall (HTTPS 443) ativado. Reconectando...'
-                      : 'Modo P2P Direto ativado. Reconectando...',
-                ),
-                duration: const Duration(seconds: 3),
-              ),
-            );
-          },
-          child: compact
-              ? Container(
-                  decoration: BoxDecoration(
-                    color: wss ? p.warningSurface : p.surfaceCard,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: wss ? p.warningBorder : p.surfaceBorder),
-                  ),
-                  child: content,
-                )
-              : content,
-        );
-      },
-    );
-  }
-}
-
 /// Banner discreto exibido quando há nova versão oficial disponível (nunca exibido no flavor Google Play).
 class ZettiaUpdateBanner extends StatefulWidget {
   const ZettiaUpdateBanner({Key? key}) : super(key: key);
@@ -534,8 +464,6 @@ class _ZettiaRecentPeersPanelState extends State<ZettiaRecentPeersPanel> {
                     style: TextStyle(fontSize: 11, color: p.accentText, fontWeight: FontWeight.w600),
                   ),
                   const Spacer(),
-                  const ZettiaNetworkModeButton(compact: true),
-                  const SizedBox(width: 6),
                   const ZettiaPlanPill(),
                 ],
               ),

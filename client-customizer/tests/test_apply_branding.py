@@ -611,10 +611,11 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("CPF ou CNPJ", widgets_txt)
         self.assertIn("conexões simultâneas ilimitadas", widgets_txt)
         self.assertIn("ZettiaLicenseFooterButton", widgets_txt)
-        self.assertIn("ZettiaNetworkModeButton(compact: true)", widgets_txt)
+        self.assertNotIn("ZettiaNetworkModeButton", widgets_txt)
         self.assertIn("ZettiaAccountSettingsPage", widgets_txt)
         svc_txt = (self.root / "flutter/lib/zettiadesk/zettia_license_service.dart").read_text(encoding="utf-8")
-        self.assertIn("definirModoFirewallWss", svc_txt)
+        self.assertIn("_restaurarP2pNaInicializacao", svc_txt)
+        self.assertIn("_verificarFallbackFirewall", svc_txt)
         self.assertIn("/public/infra", svc_txt)
 
         conn_txt = (self.root / "flutter/lib/desktop/pages/connection_page.dart").read_text(encoding="utf-8")
@@ -657,6 +658,7 @@ class TestApplyZettiaDeskBranding(unittest.TestCase):
         self.assertIn("https://desk.zettia.com.br/", mob_settings)
         self.assertIn("_hideServer = true;", mob_settings)
         self.assertIn("Sobre o ZettiaDesk", mob_settings)
+        self.assertNotIn("Modo Firewall 443", mob_settings)
 
         mob_server = (self.root / "flutter/lib/mobile/pages/server_page.dart").read_text(encoding="utf-8")
         self.assertIn("showZettiaAccessibilityDisclosure", mob_server)

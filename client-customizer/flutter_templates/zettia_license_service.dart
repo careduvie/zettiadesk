@@ -157,6 +157,7 @@ class ZettiaLicenseService extends ChangeNotifier {
   bool _modoFirewallWss = false;
   bool _fallbackAutoTentado = false;
   Timer? _fallbackTimer;
+  Timer? _fallbackTimer2;
   int _conexoesAtivas = 0;
   bool _inicializado = false;
   Timer? _heartbeatTimer;
@@ -186,10 +187,7 @@ class ZettiaLicenseService extends ChangeNotifier {
     if (_inicializado) return;
     _inicializado = true;
     _state = await _storage.carregar();
-    try {
-      final wsOpt = await bind.mainGetOption(key: 'allow-websocket');
-      _modoFirewallWss = wsOpt == 'Y';
-    } catch (_) {}
+    await _restaurarP2pNaInicializacao();
     notifyListeners();
     if (apiConfigurada) {
       unawaited(atualizarStatus());
@@ -198,7 +196,11 @@ class ZettiaLicenseService extends ChangeNotifier {
     }
     unawaited(verificarAtualizacao());
     _fallbackTimer?.cancel();
-    _fallbackTimer = Timer(const Duration(seconds: 15), () {
+    _fallbackTimer2?.cancel();
+    _fallbackTimer = Timer(const Duration(seconds: 12), () {
+      unawaited(_verificarFallbackFirewall());
+    });
+    _fallbackTimer2 = Timer(const Duration(seconds: 25), () {
       unawaited(_verificarFallbackFirewall());
     });
     _heartbeatTimer?.cancel();
@@ -209,6 +211,19 @@ class ZettiaLicenseService extends ChangeNotifier {
     _closedWatcherTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _processarEventosDeFechamento();
     });
+  }
+
+  /// Sempre inicia tentando P2P direto; se a rede atual bloquear 21116, cai silenciosamente para HTTPS/WSS 443.
+  Future<void> _restaurarP2pNaInicializacao() async {
+    try {
+      final wsOpt = (await bind.mainGetOption(key: 'allow-websocket')).trim().toUpperCase();
+      if (wsOpt == 'Y') {
+        await bind.mainSetOption(key: 'allow-websocket', value: 'N');
+        await bind.mainSetOption(key: 'custom-rendezvous-server', value: _infra.p2pHost);
+        await bind.mainSetOption(key: 'relay-server', value: '');
+      }
+      _modoFirewallWss = false;
+    } catch (_) {}
   }
 
   void dispensarAtualizacao() {
@@ -287,10 +302,15 @@ class ZettiaLicenseService extends ChangeNotifier {
       final raw = await bind.mainGetConnectStatus();
       final status = _decodeMap(raw);
       final statusNum = int.tryParse((status?['status_num'] ?? '0').toString()) ?? 0;
-      if (statusNum != 1) {
-        _fallbackAutoTentado = true;
-        await definirModoFirewallWss(true);
+      if (statusNum == 1) {
+        _fallbackTimer?.cancel();
+        _fallbackTimer2?.cancel();
+        return;
       }
+      _fallbackAutoTentado = true;
+      _fallbackTimer?.cancel();
+      _fallbackTimer2?.cancel();
+      await definirModoFirewallWss(true);
     } catch (_) {}
   }
 

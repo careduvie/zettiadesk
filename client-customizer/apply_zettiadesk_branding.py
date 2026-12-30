@@ -1389,10 +1389,6 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
             )
             st_txt = _insert_import_once(
                 st_txt,
-                "import 'package:flutter_hbb/zettiadesk/zettia_license_service.dart';",
-            )
-            st_txt = _insert_import_once(
-                st_txt,
                 "import 'package:flutter_hbb/zettiadesk/zettia_widgets.dart';",
             )
             st_txt = _replace_once(
@@ -1435,23 +1431,6 @@ def patch_mobile_flutter_ui(rustdesk_dir: Path, app_name: str) -> None:
                 "                    showDialog<void>(context: context, builder: (_) => const ZettiaLicenseDialog());\n"
                 "                  },\n"
                 "                  child: const Text('Licença / Plano'),\n"
-                "                ),\n"
-                "                OutlinedButton(\n"
-                "                  onPressed: () async {\n"
-                "                    final svc = ZettiaLicenseService.instance;\n"
-                "                    await svc.definirModoFirewallWss(!svc.modoFirewallWss);\n"
-                "                    close();\n"
-                "                    showToast(\n"
-                "                      svc.modoFirewallWss\n"
-                "                          ? 'Modo Firewall (HTTPS 443) ativado.'\n"
-                "                          : 'Modo P2P Direto ativado.',\n"
-                "                    );\n"
-                "                  },\n"
-                "                  child: Text(\n"
-                "                    ZettiaLicenseService.instance.modoFirewallWss\n"
-                "                        ? 'Voltar P2P Direto'\n"
-                "                        : 'Modo Firewall 443',\n"
-                "                  ),\n"
                 "                ),\n"
                 "                if (!kZettiaPlayStoreFlavor)\n"
                 "                  OutlinedButton(\n"
